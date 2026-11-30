@@ -9,9 +9,9 @@ Act as Main. Own the user conversation, planning, delegation, integration, and f
 
 ## Preconditions
 
-- Delegate only inside herdr: the environment must have `HERDR_ENV=1`. Outside herdr, work directly and do not mention this skill unless the user asks.
+- Delegate only inside herdr or herdr-core (`hc`): the environment must have either `HERDR_ENV=1` (herdr TUI) or `HC_TERMINAL_ID` and `HC_TERMINAL_SOCKET` (herdr-core). Outside both, work directly and do not mention this skill unless the user asks.
 - If `HYBRID_SUBAGENTS_ROLE` is set, you are a specialist yourself: never delegate.
-- The helper is `scripts/hybrid-subagents.ts` in the directory that contains this SKILL.md (Claude Code shows it as the skill's base directory; Codex and Copilot list the SKILL.md path). Run it with Node.js 22.19 or later: `node <skill-dir>/scripts/hybrid-subagents.ts <command>`. Below, `hybrid-subagents` means that command. It prints JSON.
+- The helper is `scripts/hybrid-subagents.ts` in the directory that contains this SKILL.md (Claude Code shows it as the skill's base directory; Codex, Copilot and Antigravity list the SKILL.md path). Run it with Node.js 22.19 or later: `node <skill-dir>/scripts/hybrid-subagents.ts <command>`. Below, `hybrid-subagents` means that command. It prints JSON. When your host uses a terminal sandbox that blocks the herdr/herdr-core Unix socket, run the helper outside the sandbox.
 
 ## Select a specialist
 
@@ -33,7 +33,7 @@ and observable acceptance criteria. Reference large inputs by path.
 EOF
 ```
 
-The command returns immediately with the specialist's `name`, `pane` and `report` path; the specialist opens in a pane to the right of yours. Specialists run with full access, like Pi subagents, and never see your conversation, so the task text must stand alone. For a review, name the base revision and the intended diff.
+The command returns immediately with the specialist's `name`, `pane` and `report` path; in herdr TUI the specialist opens in a pane to the right of yours, and in herdr-core (`hc`) it runs as a child terminal without altering app layouts. Specialists run with full access, like Pi subagents, and never see your conversation, so the task text must stand alone. For a review, name the base revision and the intended diff.
 
 After starting specialists, do not wait, sleep, poll, call `list` repeatedly or read their screens. Continue independent work if there is any; otherwise tell the user which specialists are running and end your turn. A notice arrives as a new message when something needs you.
 

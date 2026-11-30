@@ -330,4 +330,12 @@ APIへの試験リクエストは送りません。ログインや利用権限�
 3. 済: 配置の計算と、高さをそろえる処理
 4. 済: 見張り役（イベント購読、状態の遷移、通知、Main終了時の後片付け）
 5. 済: 単体テストと擬似herdrによるテスト、READMEへの追記
-6. 未: 手元での通しの確認を経て、配布の準備
+6. 済: herdr-core (`hc`) バックエンド対応（環境変数による自動判別、JSON-RPC 2.0 ソケット通信、Codex への `--no-daemon` 自動付与、レイアウト非変更）
+7. 未: 手元での通しの確認を経て、配布の準備
+
+## 19. herdr-core (`hc`) バックエンド対応
+
+- **自動判別**: `HERDR_ENV=1` がある場合は従来の TUI `herdr`（`HerdrCli`）、そうでなく `HC_TERMINAL_ID` / `HC_TERMINAL_SOCKET` がある場合は `herdr-core`（`HerdrCoreClient`）を自動選択します。`main.json` にも `backend` を記録し、見張り役が同じバックエンドで再接続します。
+- **通信方式**: `HC_TERMINAL_SOCKET` の Unix ソケットに対して JSON-RPC 2.0（改行区切り）で直接通信します（`hello`, `terminal.run`, `terminal.get`, `terminal.list`, `terminal.wait`, `terminal.send`, `terminal.keys`, `terminal.read`, `terminal.kill`, `terminal.rm`, `events.subscribe`）。
+- **起動と通知**: `terminal.run` に `parent: Main`, `no_notify: true`, `env: { PATH, HYBRID_SUBAGENTS_ROLE, HYBRID_SUBAGENTS_MAIN }` を渡し、実行ファイルは呼び出し元の `PATH` から絶対パス解決して起動します。Codex は `hc` の仕様に従い `--no-daemon` を自動付与します。OSC 7501 対応 CLI（Claude Code 等）は `events.subscribe`（`status` / `turn` / `finished` / `removed`）と `terminal.turn` で完了検知し、OSC 7501 を出さない CLI（Codex 等）向けには画面プロンプト判定と報告ファイル確認のフォールバックを併用します。Main への通知は `terminal.send` で送ります（`herdr-core` 側の `draft_wait` により入力途中との衝突も抑えられます）。
+- **レイアウト**: `herdr-core` 自体はヘッドレスであり、`herdr-app` / `herdr-mobile` 側のレイアウトドキュメント（`docs.json`）には手を触れず、子ターミナルとして管理します（`rebalance` は no-op）。

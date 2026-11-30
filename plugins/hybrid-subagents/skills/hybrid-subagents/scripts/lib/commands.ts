@@ -7,8 +7,9 @@ import {
   DEFAULT_ROLES, ROLE_NAMES, isRole, loadConfig, resetRoles, roleErrors, saveRole,
   type RoleConfig, type RoleName, type Scope,
 } from "./config.ts";
-import { dialogStep } from "./dialogs.ts";
-import type { AgentInfo, Herdr } from "./herdr.ts";
+import { dialogStep, isReadyScreen } from "./dialogs.ts";
+import type { AgentInfo, Herdr, HerdrBackend } from "./herdr.ts";
+import { detectBackend } from "./herdr-core.ts";
 import { planSplit, rebalance } from "./layout.ts";
 import { checkReport } from "./report.ts";
 import { EFFORTS, FAST_SUPPORTED, isRuntime, runtimeArgs } from "./runtimes.ts";
@@ -29,13 +30,20 @@ export interface Deps {
   wakeWatcher: (dir: string) => void;
 }
 
-export interface MainContext { mainPane: string; socketPath: string; dir: string }
+export interface MainContext { backend: HerdrBackend; mainPane: string; socketPath: string; dir: string }
 
 export function mainContext(env: NodeJS.ProcessEnv): MainContext {
   if (env.HYBRID_SUBAGENTS_ROLE) throw new HyError("specialist", `This agent is the Hybrid Subagents ${env.HYBRID_SUBAGENTS_ROLE}; specialists do not delegate.`);
-  if (env.HERDR_ENV !== "1") throw new HyError("not_in_herdr", "Hybrid Subagents runs only inside a herdr pane (HERDR_ENV=1). Do the work directly.");
-  if (!env.HERDR_PANE_ID || !env.HERDR_SOCKET_PATH) throw new HyError("not_in_herdr", "HERDR_PANE_ID or HERDR_SOCKET_PATH is missing; start this agent inside herdr.");
-  return { mainPane: env.HERDR_PANE_ID, socketPath: env.HERDR_SOCKET_PATH, dir: mainDir(env.HERDR_SOCKET_PATH, env.HERDR_PANE_ID, env) };
+  const backend = detectBackend(env);
+  if (backend === "herdr") {
+    if (!env.HERDR_PANE_ID || !env.HERDR_SOCKET_PATH) throw new HyError("not_in_herdr", "HERDR_PANE_ID or HERDR_SOCKET_PATH is missing; start this agent inside herdr.");
+    return { backend, mainPane: env.HERDR_PANE_ID, socketPath: env.HERDR_SOCKET_PATH, dir: mainDir(env.HERDR_SOCKET_PATH, env.HERDR_PANE_ID, env) };
+  }
+  if (backend === "herdr-core") {
+    if (!env.HC_TERMINAL_ID || !env.HC_TERMINAL_SOCKET) throw new HyError("not_in_herdr", "HC_TERMINAL_ID or HC_TERMINAL_SOCKET is missing; start this agent inside herdr-core.");
+    return { backend, mainPane: env.HC_TERMINAL_ID, socketPath: env.HC_TERMINAL_SOCKET, dir: mainDir(env.HC_TERMINAL_SOCKET, env.HC_TERMINAL_ID, env) };
+  }
+  throw new HyError("not_in_herdr", "Hybrid Subagents runs only inside herdr (HERDR_ENV=1) or herdr-core (HC_TERMINAL_ID / HC_TERMINAL_SOCKET). Do the work directly.");
 }
 
 const NAME = /^[a-z][a-z0-9_-]{0,31}$/;
@@ -81,19 +89,23 @@ export async function start(deps: Deps, options: StartOptions) {
   const invalid = roleErrors(role, roleConfig);
   if (invalid.length) throw new HyError("config_invalid", `${invalid.join(" ")} Fix it with the hybrid-subagents-models skill.`);
   const ctx = mainContext(env);
+  const { args, warnings } = runtimeArgs(roleConfig, ctx.backend);
 
   // Reserve the name and pane under the lock; the slow agent start runs outside it.
   const record = await withLock(ctx.dir, async () => {
-    if (!readMain(ctx.dir)) writeMain(ctx.dir, { mainPane: ctx.mainPane, socketPath: ctx.socketPath, createdAt: new Date().toISOString() });
+    if (!readMain(ctx.dir)) writeMain(ctx.dir, { mainPane: ctx.mainPane, socketPath: ctx.socketPath, backend: ctx.backend, createdAt: new Date().toISOString() });
     const existing = listChildren(ctx.dir);
     const taken = new Set([...existing.map((child) => child.name), ...(await herdr.agentList()).flatMap((agent) => agent.name ? [agent.name] : [])]);
     if (options.name && taken.has(options.name)) throw new HyError("name_taken", `An agent named ${options.name} already exists.`);
     const name = options.name ?? allocateName(role, taken);
-    const root = await herdr.layoutExport(ctx.mainPane).then((layout) => layout.root, () => undefined);
-    const plan = planSplit(root, ctx.mainPane, existing.map((child) => child.paneId));
-    const pane = await herdr.paneSplit(plan.target, {
-      direction: plan.direction, ratio: plan.ratio, cwd, env: { HYBRID_SUBAGENTS_ROLE: role, HYBRID_SUBAGENTS_MAIN: ctx.mainPane },
-    });
+    const childEnv = { HYBRID_SUBAGENTS_ROLE: role, HYBRID_SUBAGENTS_MAIN: ctx.mainPane };
+    const pane = ctx.backend === "herdr-core"
+      ? await herdr.paneSplit(ctx.mainPane, { direction: "right", cwd, env: childEnv, name, command: [roleConfig.runtime, ...args] })
+      : await (async () => {
+        const root = await herdr.layoutExport(ctx.mainPane).then((layout) => layout.root, () => undefined);
+        const plan = planSplit(root, ctx.mainPane, existing.map((child) => child.paneId));
+        return herdr.paneSplit(plan.target, { direction: plan.direction, ratio: plan.ratio, cwd, env: childEnv });
+      })();
     const files = turnFiles(ctx.dir, name, role, 1);
     const child: ChildRecord = {
       name, role, config: roleConfig, paneId: pane.pane_id, tabId: pane.tab_id, cwd, createdAt: new Date().toISOString(),
@@ -105,7 +117,6 @@ export async function start(deps: Deps, options: StartOptions) {
     return child;
   });
 
-  const { args, warnings } = runtimeArgs(roleConfig);
   let agent: AgentInfo;
   try {
     agent = await herdr.agentStart(record.name, roleConfig.runtime, record.paneId, args, START_TIMEOUT_MS);
@@ -160,7 +171,10 @@ async function sendLocked(deps: Deps, ctx: MainContext, name: string, message: s
   if (!record) throw new HyError("unknown_child", `No specialist named ${name} belongs to this Main pane.`);
   const info = await deps.herdr.agentGet(record.paneId);
   if (!info) throw new HyError("child_gone", `${name} is no longer running. Close it and start a new specialist.`);
-  if (!settled(info.agent_status)) throw new HyError("busy", `${name} is ${info.agent_status}. Wait for its notice before following up.`);
+  const ready = settled(info.agent_status)
+    || (ctx.backend === "herdr-core" && info.agent_status === "unknown"
+      && isReadyScreen(record.config.runtime, await deps.herdr.paneRead(record.paneId).catch(() => "")));
+  if (!ready) throw new HyError("busy", `${name} is ${info.agent_status}. Wait for its notice before following up.`);
   if (record.blockedAtStart) {
     if (message.trim()) writeFileAtomic(record.brief, `${readFileSync(record.brief, "utf8")}\n## Additional note from Main\n\n${message.trim()}\n`);
   } else {
@@ -228,8 +242,13 @@ export async function close(deps: Deps, target: { name?: string; all?: boolean }
       const pid = readPid(ctx.dir);
       if (pid) process.kill(pid, "SIGTERM");
     }
-    // Remove the record before the pane, so the watcher does not report the closure as an exit.
-    for (const child of chosen) { removeChild(ctx.dir, child.name); await deps.herdr.paneClose(child.paneId); }
+    // Remove the record before the pane, so the watcher does not report the closure as an exit;
+    // restore it if paneClose fails (e.g. unreachable socket) so the live terminal is not orphaned.
+    for (const child of chosen) {
+      removeChild(ctx.dir, child.name);
+      try { await deps.herdr.paneClose(child.paneId); }
+      catch (error) { writeChild(ctx.dir, child); throw error; }
+    }
     if (target.all) rmSync(ctx.dir, { recursive: true, force: true });
     else {
       await rebalance(deps.herdr, ctx.mainPane, listChildren(ctx.dir).map((child) => child.paneId)).catch(() => undefined);
@@ -310,11 +329,24 @@ export async function doctor(deps: Deps) {
   const add = (name: string, ok: boolean, detail: string) => checks.push({ name, ok, detail });
   const [major, minor] = process.versions.node.split(".").map(Number);
   add("node", major > 22 || (major === 22 && minor >= 19), `Node.js ${process.versions.node} (22.19 or later required)`);
-  add("herdr pane", env.HERDR_ENV === "1" && !!env.HERDR_PANE_ID && !!env.HERDR_SOCKET_PATH,
-    env.HERDR_ENV === "1" ? `pane ${env.HERDR_PANE_ID ?? "?"}` : "not inside herdr (HERDR_ENV is not 1)");
+  const backend = detectBackend(env);
+  if (backend === "herdr") {
+    add("herdr pane", !!env.HERDR_PANE_ID && !!env.HERDR_SOCKET_PATH,
+      env.HERDR_PANE_ID && env.HERDR_SOCKET_PATH ? `herdr pane ${env.HERDR_PANE_ID}` : "HERDR_PANE_ID or HERDR_SOCKET_PATH is missing");
+  } else if (backend === "herdr-core") {
+    add("herdr pane", !!env.HC_TERMINAL_ID && !!env.HC_TERMINAL_SOCKET,
+      env.HC_TERMINAL_ID && env.HC_TERMINAL_SOCKET ? `herdr-core terminal ${env.HC_TERMINAL_ID}` : "HC_TERMINAL_ID or HC_TERMINAL_SOCKET is missing");
+  } else {
+    add("herdr pane", false, "not inside herdr (HERDR_ENV is not 1 and HC_TERMINAL_ID/HC_TERMINAL_SOCKET are not set)");
+  }
   if (env.HYBRID_SUBAGENTS_ROLE) add("role", false, `this agent is the ${env.HYBRID_SUBAGENTS_ROLE} specialist; specialists do not delegate`);
-  const version = await herdr.version().catch(() => undefined);
-  add("herdr", !!version, version ?? "herdr is not on PATH");
+  let versionError: string | undefined;
+  const version = await herdr.version().catch((error: unknown) => {
+    versionError = error instanceof Error ? error.message : String(error);
+    return undefined;
+  });
+  add(backend === "herdr-core" ? "herdr-core" : "herdr", !!version,
+    version ?? (backend === "herdr-core" ? `herdr-core socket unreachable (${versionError ?? "unknown error"})` : "herdr is not on PATH"));
   let config;
   try {
     config = loadConfig(deps.cwd, env);

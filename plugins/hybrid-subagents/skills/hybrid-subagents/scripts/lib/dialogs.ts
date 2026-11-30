@@ -62,3 +62,25 @@ export function dialogStep(runtime: Runtime, screen: string): DialogStep | undef
   }
   return dialog.fallback ? { id: dialog.id, keys: dialog.fallback } : undefined;
 }
+
+const READY_SCREENS: Record<Runtime, RegExp[]> = {
+  codex: [/^\s*›\s/m, /(?:\?\s*for\s+shortcuts|Context\s+\d+%\s+left|Ask\s+Codex)/i],
+  claude: [/^\s*❯/m, /(?:\?\s*for\s+shortcuts|bypass\s+permissions)/i],
+  copilot: [/^\s*[❯›>]\s/m, /(?:\?\s*for\s+shortcuts|shift\+tab|copilot)/i],
+};
+
+const BUSY_SCREENS: Record<Runtime, RegExp> = {
+  codex: /esc\s+to\s+interrupt|\bWorking\s*\(/i,
+  claude: /esc\s+to\s+interrupt|ctrl\+c\s+to\s+interrupt/i,
+  copilot: /esc\s+to\s+interrupt|ctrl\+c\s+to\s+cancel/i,
+};
+
+/** Best-effort check for CLIs that do not emit OSC 7501 status at startup/idle. */
+export function isBusyScreen(runtime: Runtime, screen: string): boolean {
+  return BUSY_SCREENS[runtime].test(screen);
+}
+
+export function isReadyScreen(runtime: Runtime, screen: string): boolean {
+  if (!screen.trim() || dialogStep(runtime, screen) || isBusyScreen(runtime, screen)) return false;
+  return READY_SCREENS[runtime].every((pattern) => pattern.test(screen));
+}

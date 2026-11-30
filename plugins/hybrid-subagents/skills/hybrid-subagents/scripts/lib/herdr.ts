@@ -2,6 +2,8 @@ import { execFile } from "node:child_process";
 import net from "node:net";
 import { HyError } from "./util.ts";
 
+export type HerdrBackend = "herdr" | "herdr-core";
+
 export type AgentStatus = "idle" | "working" | "blocked" | "done" | "unknown";
 
 export interface AgentInfo {
@@ -38,10 +40,19 @@ export type Subscription =
   | { type: "pane.closed" }
   | { type: "pane.exited" };
 
-export interface SplitOptions { direction: "right" | "down"; ratio?: number; cwd: string; env: Record<string, string> }
+export interface SplitOptions {
+  direction: "right" | "down";
+  ratio?: number;
+  cwd: string;
+  env: Record<string, string>;
+  /** Used by backends that spawn the command directly when creating the terminal (herdr-core). */
+  name?: string;
+  command?: string[];
+}
 
 /** The herdr operations Hybrid Subagents uses. Tests substitute an in-memory fake. */
 export interface Herdr {
+  readonly backend?: HerdrBackend;
   paneSplit(target: string, options: SplitOptions): Promise<PaneInfo>;
   paneGet(pane: string): Promise<PaneInfo | undefined>;
   paneClose(pane: string): Promise<void>;
@@ -82,6 +93,7 @@ function errorFrom(response: Record<string, any> | undefined, fallback: string):
 
 /** herdr through its CLI for control commands and its socket for layout and events. */
 export class HerdrCli implements Herdr {
+  readonly backend: HerdrBackend = "herdr";
   bin: string;
   socketPath: string | undefined;
   constructor(env: NodeJS.ProcessEnv = process.env) {

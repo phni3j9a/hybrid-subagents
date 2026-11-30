@@ -185,10 +185,10 @@ Mainは毎ターン設定を読み直すため、保存後すぐに反映され�
 
 ### 必要なもの
 
-- herdr 0.9.5以上。Mainはherdrのペイン内で起動します。
+- **herdr 0.9.5以上**（TUI 版のペイン内、`HERDR_ENV=1`）または **herdr-core (`hc`)**（`HC_TERMINAL_ID` / `HC_TERMINAL_SOCKET`）。環境変数から自動判別します。
 - Node.js 22.19以上。ヘルパーはTypeScriptのままビルドせずに実行します。
 - 役割に割り当てたCLI（`claude`／`codex`／`copilot`）がPATH上にあり、ログイン済みであること。
-- 推奨: `herdr integration install claude`（`codex`、`copilot` も同様）。herdr再起動後のセッション復帰に使われます。
+- 推奨（herdr TUI版）: `herdr integration install claude`（`codex`、`copilot` も同様）。herdr再起動後のセッション復帰に使われます。
 
 ### インストール
 
@@ -220,7 +220,7 @@ Claude Codeでは `/hybrid-subagents:hybrid-subagents` のように、プラグ�
 
 herdrのペインでMainを起動し、普段どおり依頼します。Mainは委任が役立つと判断すると、ヘルパーで専門Agentを起動します。
 
-- **配置**: 最初の専門Agentを起動すると、Mainのペインが左40%・右60%に分かれます。専門Agentは右側に縦に積まれ、数の上限はなく、高さは均等にそろえます。閉じると残りの高さをそろえ直し、全部閉じるとMainが全幅に戻ります。
+- **配置**: herdr TUI版では最初の専門Agentを起動するとMainのペインが左40%・右60%に分かれ、専門Agentは右側に縦に積まれて高さが均等にそろいます（閉じるとそろえ直し、全部閉じると全幅に戻ります）。herdr-core (`hc`) ではレイアウトを変更せず、Mainの子ターミナルとしてバックグラウンド起動します（スマホアプリ等からの利用時に分割で狭くならないようにするため）。
 - **完了通知**: Mainは専門Agentの起動後、待機や状態確認を繰り返さずにターンを終えます。見張り役のプロセスがherdrのイベントを購読し（ポーリングなし）、専門Agentが報告を書いて終わると、Mainが待機状態のときに `[hybrid-subagents]` で始まる1行の通知をMainに送ります。同時に終わった分は1回にまとめます。
 - **報告**: 指示書と報告はリポジトリの外、`~/.local/state/hybrid-subagents/`（`XDG_STATE_HOME` に従う）に置きます。Reviewerの報告はPi版と同じスキーマのJSONで、ヘルパーが検証します。報告がない・不正な場合は、同じ専門Agentに1回だけ再依頼します。
 - **起動時の確認画面**: フォルダ信頼、Claude Codeのフルアクセス警告、Codexの更新案内は自動で承諾します。知らない画面で止まった場合はペインを残してMainに知らせます。
