@@ -16,7 +16,7 @@ Pi版は、通常のPiをMainにして、4種類の専門Agentを必要に応じ
 | `hybrid-subagents.worker` | `openai-codex/gpt-6.2-sol` | `high` | 実装、修正、周辺調査、局所テスト |
 | `hybrid-subagents.scout` | `openai-codex/gpt-6.1-terra` | `high` | 対象ファイルが不明な読み取り探索、ログ解析、Web調査 |
 | `hybrid-subagents.reviewer` | `openai-codex/gpt-6.2-astra` | `high` | 変更によって導入された具体的な不具合の検出 |
-| `hybrid-subagents.designer` | `anthropic/claude-fable-5-2` | `xhigh` | UI/UX設計、画面・コンポーネント実装 |
+| `hybrid-subagents.designer` | `anthropic/claude-fable-5-2` | `xhigh` | 見た目の判断（デザイン案・モック・見た目の仕様、見た目だけの小さな変更、画面とデザインの見比べ） |
 
 各Agentの実行時間の上限は4時間です（pi-subagentsの初期値は30分）。CI待ちなどの長い作業でも打ち切られにくくするためで、Mainは起動時に上限を指定しません。役割ごとに変える場合は `subagents.agentOverrides` に `timeoutMs`（ミリ秒）を設定します。
 
@@ -80,7 +80,17 @@ pi install npm:pi-hybrid-subagents
 この変更をレビューしてください。
 ```
 
-Mainは自分のコンテキストを節約するため、調査・実装・ログ解析・Web調査を原則として委任し、計画・判断・統合とユーザー対応を受け持ちます。依頼文を書くより早く済む小さな作業は直接処理します。ファイルが不明な読み取り探索・ログ解析・Web調査はScout、調査から編集まで一続きの仕事はWorker、UI/UXはDesignerへ委任します。Reviewerの起動と再レビューはMainの完全裁量です。
+Mainは自分のコンテキストを節約するため、調査・実装・ログ解析・Web調査を原則として委任し、計画・判断・統合とユーザー対応を受け持ちます。依頼文を書くより早く済む小さな作業は直接処理します。ファイルが不明な読み取り探索・ログ解析・Web調査はScout、調査から編集まで一続きの仕事はWorker、見た目の判断はDesignerへ委任します。Reviewerの起動と再レビューはMainの完全裁量です。
+
+Designerには最も高価なモデルを割り当てる想定のため、UIの作業は次のように分けます。
+
+- 新しい画面・大きな作り直し・新しいプラットフォーム: Designerがモックか見た目の仕様（状態・画面幅・操作を含む）を作り、ユーザーの承認後にWorkerが実装します。
+- 既存のデザインの範囲の小さな変更: モックを作らずにWorkerが実装します。見た目だけの小さな選択はDesignerが直接実装してもかまいません。
+- 状態・データ・ロジック、アプリやビルドの設定、テストや撮影の仕組み、CI、commit・push・PR、挙動に関するレビュー指摘: Workerが担当します。
+- Workerは、デザインで決まっていない見た目の判断を自分で決めずにMainへ返します。
+- モックとの一致が重要な場合: Workerがデザインと同じ条件で撮影して並べ（動きは録画）、Designerがビルドやgitを使わずに見比べて差分を返します。目安は2往復までです。
+- 動画・LP・試作など、見た目そのものが成果物の場合: Designerが通しで担当し、見た目以外の補助だけをWorkerに回します。
+- Designerは依頼文で指示されない限り、commit・push・PR・CIをMainに任せます。
 
 - 並列作業ではファイルの担当と共有インターフェースを先に決めます。
 - Worker／Designerは担当範囲の小さなテストを実行できます。
@@ -212,7 +222,7 @@ Claude Codeでは `/hybrid-subagents:hybrid-subagents` のように、プラグ�
 | worker | 実装、修正、周辺調査、局所テスト | codex | `gpt-6.2-sol` | `high` |
 | scout | 対象ファイルが不明な読み取り探索、ログ解析、Web調査 | codex | `gpt-6.1-terra` | `high` |
 | reviewer | 変更によって導入された具体的な不具合の検出 | codex | `gpt-6.2-astra` | `high` |
-| designer | UI/UX設計、画面・コンポーネント実装 | claude | `claude-fable-5-2` | `xhigh` |
+| designer | 見た目の判断（デザイン案・モック・見た目の仕様、見た目だけの小さな変更、画面とデザインの見比べ） | claude | `claude-fable-5-2` | `xhigh` |
 
 どの役割にも、どのCLI・モデルでも割り当てられます。Fastの初期値は全役割offです。
 
@@ -226,7 +236,7 @@ herdrのペインでMainを起動し、普段どおり依頼します。Mainは�
 - **起動時の確認画面**: フォルダ信頼、Claude Codeのフルアクセス警告、Codexの更新案内は自動で承諾します。知らない画面で止まった場合はペインを残してMainに知らせます。
 - **後片付け**: 不要になった専門AgentはMainが閉じます。タスクがすべて終わるとMainが全ペインを閉じ、実行用ファイルも削除します。Mainが終了した場合も、見張り役が専門Agentをすべて閉じます。
 
-専門AgentはPi版と同じくフルアクセスで動き、Scout／Reviewerが編集しないのは役割指示によるものです。委任方針はSkillとして提供するため、ホストがSkillを使わなかった場面では「hybrid subagentsで」と頼んでください。
+専門AgentはPi版と同じくフルアクセスで動き、Scout／Reviewerが編集しないのは役割指示によるものです。委任方針（UIの作業の分け方を含む）はPi版と同じで、Skillとして提供するため、ホストがSkillを使わなかった場面では「hybrid subagentsで」と頼んでください。
 
 ### モデルの設定
 
