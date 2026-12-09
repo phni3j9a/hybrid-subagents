@@ -6,7 +6,9 @@ import {
   claimWatcher, close, configReset, configSet, configShow, doctor, list, readPid, releaseWatcher, send, start, wakeWatcher,
   type Deps,
 } from "./lib/commands.ts";
-import { HerdrCli } from "./lib/herdr.ts";
+import { HerdrCli, type Herdr, type HerdrBackend } from "./lib/herdr.ts";
+import { detectBackend, HerdrCoreClient } from "./lib/herdr-core.ts";
+import { readMain } from "./lib/state.ts";
 import { HyError } from "./lib/util.ts";
 import { Watcher } from "./lib/watcher.ts";
 
@@ -54,14 +56,30 @@ function readStdin(idleMs = 5000): Promise<string> {
 
 const flag = (flags: Record<string, string | true>, name: string) => (typeof flags[name] === "string" ? flags[name] as string : undefined);
 
+function createHerdr(env: NodeJS.ProcessEnv = process.env, backend?: HerdrBackend, fallbackSocket?: string, fallbackMain?: string): Herdr {
+  const chosen = backend ?? (env.HERDR_ENV === "1" || env.HERDR_SOCKET_PATH ? "herdr" : detectBackend(env)) ?? "herdr";
+  if (chosen === "herdr-core") {
+    return new HerdrCoreClient({
+      ...env,
+      HC_TERMINAL_SOCKET: env.HC_TERMINAL_SOCKET ?? fallbackSocket,
+      HC_TERMINAL_ID: env.HC_TERMINAL_ID ?? fallbackMain,
+    });
+  }
+  return new HerdrCli({
+    ...env,
+    HERDR_SOCKET_PATH: env.HERDR_SOCKET_PATH ?? fallbackSocket,
+  });
+}
+
 async function runWatcher(dir: string): Promise<void> {
   if (!claimWatcher(dir)) {
     const pid = readPid(dir);
     if (pid) process.kill(pid, "SIGHUP");
     return;
   }
+  const mainRecord = readMain(dir);
   const watcher = new Watcher({
-    herdr: new HerdrCli(),
+    herdr: createHerdr(process.env, mainRecord?.backend, mainRecord?.socketPath, mainRecord?.mainPane),
     dir,
     log: (message) => console.log(`${new Date().toISOString()} ${message}`),
     onStop: () => { releaseWatcher(dir); setTimeout(() => process.exit(0), 50); },
@@ -75,7 +93,7 @@ async function runWatcher(dir: string): Promise<void> {
 async function main(argv: string[]): Promise<unknown> {
   const { positional, flags } = parseArgs(argv);
   const [command, ...rest] = positional;
-  const deps: Deps = { env: process.env, cwd: process.cwd(), herdr: new HerdrCli(), wakeWatcher };
+  const deps: Deps = { env: process.env, cwd: process.cwd(), herdr: createHerdr(process.env), wakeWatcher };
   if (!command || command === "help" || flags.help) return { usage: USAGE };
   switch (command) {
     case "start": {

@@ -1,4 +1,5 @@
 import type { RoleConfig, Runtime } from "./config.ts";
+import type { HerdrBackend } from "./herdr.ts";
 
 export const RUNTIMES = ["claude", "codex", "copilot"] as const;
 
@@ -22,7 +23,7 @@ export function isRuntime(value: unknown): value is Runtime {
  * CLI arguments for an interactive, full-access specialist. herdr quotes each
  * argument itself, so values are passed verbatim.
  */
-export function runtimeArgs(role: RoleConfig): { args: string[]; warnings: string[] } {
+export function runtimeArgs(role: RoleConfig, backend: HerdrBackend = "herdr"): { args: string[]; warnings: string[] } {
   const warnings: string[] = [];
   const fast = role.fast && FAST_SUPPORTED[role.runtime];
   if (role.fast && !fast) warnings.push(`${role.runtime} has no Fast mode; starting without it.`);
@@ -34,8 +35,9 @@ export function runtimeArgs(role: RoleConfig): { args: string[]; warnings: strin
         ...(fast ? ["--settings", JSON.stringify({ fastMode: true })] : [])];
       break;
     case "codex":
-      // Codex sends service_tier "fast" as the priority tier.
-      args = ["-m", role.model, ...(effort ? ["-c", `model_reasoning_effort="${effort}"`] : []),
+      // Codex sends service_tier "fast" as the priority tier, and needs --no-daemon under herdr-core.
+      args = [...(backend === "herdr-core" && !role.args.includes("--no-daemon") ? ["--no-daemon"] : []),
+        "-m", role.model, ...(effort ? ["-c", `model_reasoning_effort="${effort}"`] : []),
         "--dangerously-bypass-approvals-and-sandbox", ...(fast ? ["-c", 'service_tier="fast"'] : [])];
       break;
     case "copilot":

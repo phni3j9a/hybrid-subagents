@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { RoleConfig, RoleName } from "./config.ts";
+import type { HerdrBackend } from "./herdr.ts";
 import { HyError, readJson, sleep, writeJsonAtomic } from "./util.ts";
 
 /** One specialist started by one Main pane. Written only by the helper commands. */
@@ -36,7 +37,7 @@ export interface WatchRecord {
   gone: boolean;
 }
 
-export interface MainRecord { mainPane: string; socketPath: string; createdAt: string }
+export interface MainRecord { mainPane: string; socketPath: string; backend?: HerdrBackend; createdAt: string }
 
 export function stateRoot(env: NodeJS.ProcessEnv = process.env): string {
   return path.join(env.XDG_STATE_HOME || path.join(os.homedir(), ".local", "state"), "hybrid-subagents");

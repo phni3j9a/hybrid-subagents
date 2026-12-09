@@ -1,7 +1,7 @@
 import { existsSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fixLine, nudgeLine } from "./brief.ts";
-import { dialogStep } from "./dialogs.ts";
+import { dialogStep, isBusyScreen, isReadyScreen } from "./dialogs.ts";
 import type { AgentStatus, Herdr, HerdrEvent, Subscription } from "./herdr.ts";
 import { rebalance } from "./layout.ts";
 import { formatNotices, type Notice } from "./notify.ts";
@@ -25,6 +25,8 @@ export interface WatcherOptions {
   mainGraceMs?: number;
   /** Re-check interval while notices wait for Main. */
   recheckMs?: number;
+  /** Fallback poll interval for herdr-core children that do not emit OSC 7501 status. */
+  unreportedPollMs?: number;
   onStop?: (reason: string) => void;
 }
 
@@ -39,6 +41,7 @@ export class Watcher {
   debounceMs: number;
   mainGraceMs: number;
   recheckMs: number;
+  unreportedPollMs: number;
   onStop: (reason: string) => void;
   main: MainRecord | undefined;
   mainStatus: AgentStatus | undefined;
@@ -48,8 +51,10 @@ export class Watcher {
   timers = new Set<ReturnType<typeof setTimeout>>();
   flushTimer: ReturnType<typeof setTimeout> | undefined;
   recheckTimer: ReturnType<typeof setTimeout> | undefined;
+  pollTimer: ReturnType<typeof setTimeout> | undefined;
   mainCheck: ReturnType<typeof setTimeout> | undefined;
   childChecks = new Set<string>();
+  unreported = new Set<string>();
   retries = 0;
   stopped = false;
 
@@ -60,6 +65,7 @@ export class Watcher {
     this.debounceMs = options.debounceMs ?? 1500;
     this.mainGraceMs = options.mainGraceMs ?? 5000;
     this.recheckMs = options.recheckMs ?? 15_000;
+    this.unreportedPollMs = options.unreportedPollMs ?? 3000;
     this.onStop = options.onStop ?? (() => undefined);
   }
 
@@ -124,8 +130,14 @@ export class Watcher {
     if (mainInfo) this.mainStatus = mainInfo.agent_status; else this.suspectMainGone();
     for (const child of children) {
       const info = await this.herdr.agentGet(child.paneId);
-      if (info) await this.evaluate(child, info.agent_status, info.state_change_seq);
+      if (info && info.agent_status === "unknown" && this.herdr.backend === "herdr-core") {
+        this.unreported.add(child.name);
+      } else if (info) {
+        this.unreported.delete(child.name);
+        await this.evaluate(child, info.agent_status, info.state_change_seq);
+      }
     }
+    this.scheduleUnreportedPoll();
     this.scheduleFlush();
   }
 
@@ -158,8 +170,57 @@ export class Watcher {
     }
     const child = this.childByPane(pane);
     if (!child) return;
+    if (status !== "unknown") this.unreported.delete(child.name);
     if (!event.data.agent) this.suspectChildGone(child);
     else await this.evaluate(child, status);
+  }
+
+  /** Fallback completion check for herdr-core CLIs (e.g. Codex) that do not emit OSC 7501 status. */
+  scheduleUnreportedPoll(): void {
+    if (!this.unreported.size || this.pollTimer || this.stopped) return;
+    this.pollTimer = this.later(this.unreportedPollMs, async () => {
+      this.pollTimer = undefined;
+      await this.pollUnreported();
+    });
+  }
+
+  async pollUnreported(): Promise<void> {
+    if (this.stopped || !this.unreported.size) return;
+    for (const name of [...this.unreported]) {
+      const child = readChild(this.dir, name);
+      if (!child) { this.unreported.delete(name); continue; }
+      if (child.blockedAtStart) continue;
+      const w = this.watch(child);
+      if (w.gone || w.notified) { this.unreported.delete(name); continue; }
+      const info = await this.herdr.agentGet(child.paneId).catch(() => undefined);
+      if (!info) { this.unreported.delete(name); await this.childGone(child); continue; }
+      if (info.agent_status !== "unknown") {
+        this.unreported.delete(name);
+        await this.evaluate(child, info.agent_status, info.state_change_seq);
+        continue;
+      }
+      const screen = await this.herdr.paneRead(child.paneId).catch(() => "");
+      const step = dialogStep(child.config.runtime, screen);
+      if (step) {
+        this.log(`${child.name}: accepting ${step.id}`);
+        await this.herdr.paneSendKeys(child.paneId, step.keys).catch(() => undefined);
+        continue;
+      }
+      if (isBusyScreen(child.config.runtime, screen)) {
+        if (!w.active) { w.active = true; writeWatch(this.dir, child.name, w); }
+        continue;
+      }
+      if (isReadyScreen(child.config.runtime, screen)) {
+        const report = checkReport(child.role, child.report);
+        if (w.active || report.status !== "missing") {
+          w.active = true;
+          await this.finished(child, w);
+          writeWatch(this.dir, child.name, w);
+          if (w.notified) this.unreported.delete(name);
+        }
+      }
+    }
+    this.scheduleUnreportedPoll();
   }
 
   /** The CLI left its pane (for example after /exit) while the shell stayed open. */

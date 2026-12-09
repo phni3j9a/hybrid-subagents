@@ -59,7 +59,7 @@ export function equalizingRatios(root: LayoutNode, children: string[]): { path: 
 }
 
 export async function rebalance(herdr: Herdr, anchorPane: string, children: string[]): Promise<void> {
-  if (!children.length) return;
+  if (!children.length || herdr.backend === "herdr-core") return;
   const layout = await herdr.layoutExport(anchorPane);
   for (const { path, ratio } of equalizingRatios(layout.root, children)) {
     await herdr.layoutSetSplitRatio(layout.tab_id, path, ratio);
