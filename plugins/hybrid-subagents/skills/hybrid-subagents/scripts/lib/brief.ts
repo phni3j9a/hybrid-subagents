@@ -57,3 +57,26 @@ export const promptLine = (brief: string, report: string) =>
 
 export const nudgeLine = (report: string) =>
   `Your turn ended without a report. Write your final report to ${report} as described in your brief, then end your turn.`;
+
+export function t3Brief(role: RoleName, task: string): string {
+  return [
+    `# Hybrid Subagents task (${role})`,
+    "",
+    "Main, another coding agent in T3 Code, delegated this task to you through Hybrid Subagents.",
+    "",
+    "## Your role",
+    "",
+    roleText(role),
+    "",
+    "## Task",
+    "",
+    task.trim(),
+    "",
+    "## How to finish",
+    "",
+    "- Work without asking interactive questions. Make routine decisions yourself. If a decision is consequential or you are blocked, stop and explain it clearly in your final response.",
+    "- Do not delegate to other agents and do not start subagents or Hybrid Subagents yourself.",
+    "- Return your final report directly as concise Markdown in your response. Start with the outcome, then include the details your role asks for.",
+    "",
+  ].join("\n");
+}

@@ -1,9 +1,11 @@
 #!/usr/bin/env node
-// Hybrid Subagents helper for Claude Code, Codex and Copilot CLI running in herdr.
+// Hybrid Subagents helper for T3 Code, herdr and herdr-core hosts.
 import { realpathSync } from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  claimWatcher, close, configReset, configSet, configShow, doctor, list, readPid, releaseWatcher, send, start, wakeWatcher,
+  claimWatcher, close, configReset, configSet, configShow, doctor, list, readPid, releaseWatcher, send, start,
+  t3ConfigReset, t3ConfigSet, t3ConfigShow, t3Prepare, wakeWatcher,
   type Deps,
 } from "./lib/commands.ts";
 import { HerdrCli, type Herdr, type HerdrBackend } from "./lib/herdr.ts";
@@ -14,15 +16,20 @@ import { Watcher } from "./lib/watcher.ts";
 
 const USAGE = `Usage: node hybrid-subagents.ts <command>
 
+  t3 prepare --role <worker|scout|reviewer|designer> [--isolation <shared|worktree>]
+             [--title <title>] [--cwd <dir>]    task on stdin
   start --role <worker|scout|reviewer|designer> [--name <name>] [--cwd <dir>]   task on stdin
   send <name>                                    follow-up message on stdin
   close <name> | close --all
   list
-  doctor
-  config show
-  config set <role> [--runtime <claude|codex|copilot>] [--model <id>] [--effort <level|default>]
-                    [--fast <on|off>] [--args '<JSON array>'] --scope <user|project>
-  config reset --scope <user|project> [--role <role>]`;
+  doctor [--backend <herdr|t3>] [--cwd <dir>]
+  config show [--backend <herdr|t3>] [--cwd <dir>]
+  config set <role> [--backend herdr] [--runtime <claude|codex|copilot>] [--model <id>]
+                    [--effort <level|default>] [--fast <on|off>] [--args '<JSON array>']
+                    --scope <user|project> [--cwd <dir>]
+  config set <role> --backend t3 [--provider <id>] [--driver <kind|default>] [--model <id>]
+                    [--options '<JSON object>'] --scope <user|project> [--cwd <dir>]
+  config reset [--backend <herdr|t3>] --scope <user|project> [--role <role>] [--cwd <dir>]`;
 
 const BOOLEAN_FLAGS = new Set(["all", "help"]);
 
@@ -55,6 +62,12 @@ function readStdin(idleMs = 5000): Promise<string> {
 }
 
 const flag = (flags: Record<string, string | true>, name: string) => (typeof flags[name] === "string" ? flags[name] as string : undefined);
+
+function parseBackend(value: string | undefined): "herdr" | "t3" | undefined {
+  if (value === undefined) return undefined;
+  if (value === "herdr" || value === "t3") return value;
+  throw new HyError("usage", `--backend must be herdr or t3.\n${USAGE}`);
+}
 
 function createHerdr(env: NodeJS.ProcessEnv = process.env, backend?: HerdrBackend, fallbackSocket?: string, fallbackMain?: string): Herdr {
   const chosen = backend ?? (env.HERDR_ENV === "1" || env.HERDR_SOCKET_PATH ? "herdr" : detectBackend(env)) ?? "herdr";
@@ -93,13 +106,26 @@ async function runWatcher(dir: string): Promise<void> {
 async function main(argv: string[]): Promise<unknown> {
   const { positional, flags } = parseArgs(argv);
   const [command, ...rest] = positional;
-  const deps: Deps = { env: process.env, cwd: process.cwd(), herdr: createHerdr(process.env), wakeWatcher };
+  const cwdFlag = flag(flags, "cwd");
+  const effectiveCwd = cwdFlag ? path.resolve(cwdFlag) : process.cwd();
+  const deps: Deps = { env: process.env, cwd: effectiveCwd, herdr: createHerdr(process.env), wakeWatcher };
   if (!command || command === "help" || flags.help) return { usage: USAGE };
   switch (command) {
+    case "t3": {
+      const [sub] = rest;
+      if (sub === "prepare") {
+        const role = flag(flags, "role");
+        if (!role) throw new HyError("usage", `t3 prepare needs --role.\n${USAGE}`);
+        return t3Prepare(deps.cwd, deps.env, {
+          role, task: await readStdin(), cwd: cwdFlag, isolation: flag(flags, "isolation"), title: flag(flags, "title"),
+        });
+      }
+      throw new HyError("usage", USAGE);
+    }
     case "start": {
       const role = flag(flags, "role");
       if (!role) throw new HyError("usage", `start needs --role.\n${USAGE}`);
-      return start(deps, { role, task: await readStdin(), name: flag(flags, "name"), cwd: flag(flags, "cwd") });
+      return start(deps, { role, task: await readStdin(), name: flag(flags, "name"), cwd: cwdFlag });
     }
     case "send":
       if (!rest[0]) throw new HyError("usage", `send needs a specialist name.\n${USAGE}`);
@@ -111,18 +137,29 @@ async function main(argv: string[]): Promise<unknown> {
     case "list":
       return list(deps);
     case "doctor":
-      return doctor(deps);
+      return doctor(deps, { backend: parseBackend(flag(flags, "backend")) });
     case "config": {
       const [sub, role] = rest;
-      if (sub === "show") return configShow(deps.cwd, deps.env);
+      const backend = parseBackend(flag(flags, "backend"));
+      if (sub === "show") return backend === "t3" ? t3ConfigShow(deps.cwd, deps.env) : configShow(deps.cwd, deps.env);
       if (sub === "set") {
         if (!role) throw new HyError("usage", `config set needs a role.\n${USAGE}`);
+        if (backend === "t3") {
+          return t3ConfigSet(deps.cwd, deps.env, role, {
+            provider: flag(flags, "provider"), driver: flag(flags, "driver"), model: flag(flags, "model"),
+            options: flag(flags, "options"), scope: flag(flags, "scope"),
+          });
+        }
         return configSet(deps.cwd, deps.env, role, {
           runtime: flag(flags, "runtime"), model: flag(flags, "model"), effort: flag(flags, "effort"),
           fast: flag(flags, "fast"), args: flag(flags, "args"), scope: flag(flags, "scope"),
         });
       }
-      if (sub === "reset") return configReset(deps.cwd, deps.env, { scope: flag(flags, "scope"), role: flag(flags, "role") });
+      if (sub === "reset") {
+        return backend === "t3"
+          ? t3ConfigReset(deps.cwd, deps.env, { scope: flag(flags, "scope"), role: flag(flags, "role") })
+          : configReset(deps.cwd, deps.env, { scope: flag(flags, "scope"), role: flag(flags, "role") });
+      }
       throw new HyError("usage", USAGE);
     }
     case "watch": {

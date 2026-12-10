@@ -62,9 +62,9 @@ plugins/hybrid-subagents/
   plugin.json                          Agent Plugins 1.0 形式（Codex・Copilot が読む）
   .claude-plugin/plugin.json           Claude Code 用マニフェスト
   skills/hybrid-subagents/
-    SKILL.md                           委任方針
+    SKILL.md                           共通の委任方針とバックエンド判別
+    references/{t3-code,herdr}.md      バックエンド固有手順
     roles/{worker,scout,reviewer,designer}.md
-    schemas/review.schema.json         Reviewer の報告スキーマ（Pi版と同一）
     scripts/hybrid-subagents.ts                ヘルパー（エントリポイント）
     scripts/lib/*.ts                   ヘルパーの内部モジュール
   skills/hybrid-subagents-models/SKILL.md      役割ごとのモデル設定
@@ -204,9 +204,8 @@ plugins/hybrid-subagents/
 
 | 状況 | 対応 |
 | --- | --- |
-| 作業を終えて待機状態（idle / done）になり、報告がある | 完了として通知を予約します。Reviewerの場合は、JSONの検証に通ることが条件です |
+| 作業を終えて待機状態（idle / done）になり、報告がある | 完了として通知を予約します |
 | 待機状態になったが報告がない | 子に「報告を <path> に書いて」と1回だけ促します。次に待機状態になっても報告がなければ、「報告なしで停止」として通知を予約します |
-| ReviewerのJSONが不正 | 1回だけ修正を頼みます。それでも不正なら、エラーとして通知を予約します |
 | 入力待ちで止まった | 既知の確認画面なら自動で承諾します。それ以外は、画面の抜粋（5行以内）を付けて「入力待ち」の通知を予約します |
 | ペインが予期せず終了した | 「終了」として通知を予約します |
 | CLIだけが終了してシェルが残った | 少し待ってもエージェントが検出されなければ、「終了」として通知を予約します |
@@ -232,12 +231,9 @@ Mainが終了したら（`pane.exited`／`pane.closed`、またはMainのエー�
 
 ## 12. 報告の形式
 
-- worker / scout / designer: `report.md` に次の内容を書きます。Pi版の役割定義を引き継いでいます。
-  - 変更内容や調査結果
-  - 関係するファイルのパス
-  - 実施した検証と、まだ必要な検証
-  - 残っている制約
-- reviewer: `report.json` に、Pi版の `outputSchema` と同じスキーマで書きます（`overall_correctness`, `explanation`, `confidence`, `findings[]`）。検証はヘルパーが行います。外部パッケージは使わず、このスキーマ専用の検証処理を書きます。
+- worker / scout / designer / reviewer: 全役割が `report.md` に軽量なMarkdownで書きます。Pi版の役割定義を引き継いでいます。
+  - worker / scout / designer: 変更内容や調査結果、関係するファイルのパス、実施した検証とまだ必要な検証、残っている制約
+  - reviewer: `Verdict: correct | incorrect`、`Summary`、`Findings`（`[P0|P1|P2|P3]` タイトルと対象ファイル・行範囲・1段落の説明、指摘なしなら `Findings: none`）
 - 役割の指示には、どの役割にも次の内容を入れます。
   - 対話的な質問はしないこと
   - 重要な判断が必要な点は報告に書いて終えること
@@ -317,7 +313,7 @@ APIへの試験リクエストは送りません。ログインや利用権限�
 | Piのプロバイダーでベンダーを混在させる | 役割ごとにCLIを選んでベンダーを混在させる |
 | `/hybrid-subagents models` メニュー | `hybrid-subagents-models` Skill＋JSON |
 | `subagents.agentOverrides` | `~/.config/hybrid-subagents/config.json` / `.agents/hybrid-subagents.json` |
-| ReviewerのoutputSchema | `report.json`をヘルパーが同じスキーマで検証 |
+| Reviewerの出力 | 全役割で軽量なMarkdown（`report.md`）に統一 |
 | 結果の自動配信（バックグラウンド） | 見張り役がMainのペインに1行で通知 |
 | 保持セッションへの追加指示 | 残したペインへの `send` |
 | `PI_SUBAGENT_CHILD` による再帰防止 | `HYBRID_SUBAGENTS_ROLE` による再帰防止 |
@@ -331,7 +327,8 @@ APIへの試験リクエストは送りません。ログインや利用権限�
 4. 済: 見張り役（イベント購読、状態の遷移、通知、Main終了時の後片付け）
 5. 済: 単体テストと擬似herdrによるテスト、READMEへの追記
 6. 済: herdr-core (`hc`) バックエンド対応（環境変数による自動判別、JSON-RPC 2.0 ソケット通信、Codex への `--no-daemon` 自動付与、レイアウト非変更）
-7. 未: 手元での通しの確認を経て、配布の準備
+7. 済: T3 Code バックエンド対応と Reviewer の軽量 Markdown 統一（詳細は [docs/t3-code-plugin-design.md](t3-code-plugin-design.md)）
+8. 未: 手元での通しの確認を経て、配布の準備
 
 ## 19. herdr-core (`hc`) バックエンド対応
 

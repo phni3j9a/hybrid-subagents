@@ -2,13 +2,13 @@
   "name": "hybrid-subagents",
   "owner": { "name": "phni3j9a" },
   "metadata": {
-    "description": "Hybrid Subagents for herdr: multi-vendor specialists for Claude Code, Codex and GitHub Copilot CLI."
+    "description": "Hybrid Subagents: role-based, multi-provider specialists for T3 Code and herdr/herdr-core."
   },
   "plugins": [
     {
       "name": "hybrid-subagents",
       "source": "./plugins/hybrid-subagents",
-      "description": "Role-based, multi-vendor specialists that run as Claude Code, Codex or Copilot CLI agents in herdr panes."
+      "description": "Role-based, multi-provider specialists (worker, scout, reviewer, designer) for T3 Code and herdr/herdr-core."
     }
   ]
 }

@@ -2,10 +2,11 @@ import { execFile, spawn } from "node:child_process";
 import { closeSync, existsSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { followUpBrief, initialBrief, promptLine } from "./brief.ts";
+import { followUpBrief, initialBrief, promptLine, t3Brief } from "./brief.ts";
 import {
-  DEFAULT_ROLES, ROLE_NAMES, isRole, loadConfig, resetRoles, roleErrors, saveRole,
-  type RoleConfig, type RoleName, type Scope,
+  DEFAULT_ROLES, DEFAULT_T3_ROLES, ROLE_NAMES, isRole, loadConfig, loadT3Config, resetRoles, resetT3Roles,
+  roleErrors, saveRole, saveT3Role, t3OptionsError, t3RoleErrors,
+  type RoleConfig, type RoleName, type Scope, type T3OptionValue, type T3RoleConfig,
 } from "./config.ts";
 import { dialogStep, isReadyScreen } from "./dialogs.ts";
 import type { AgentInfo, Herdr, HerdrBackend } from "./herdr.ts";
@@ -17,7 +18,7 @@ import {
   listChildren, mainDir, readChild, readMain, removeChild, turnFiles, withLock, writeChild, writeMain,
   type ChildRecord,
 } from "./state.ts";
-import { HyError, oneLine, sleep, writeFileAtomic } from "./util.ts";
+import { HyError, hasControlChars, oneLine, sleep, writeFileAtomic } from "./util.ts";
 
 export const START_TIMEOUT_MS = 90_000;
 const ENTRY = fileURLToPath(new URL("../hybrid-subagents.ts", import.meta.url));
@@ -317,14 +318,148 @@ export function configReset(cwd: string, env: NodeJS.ProcessEnv, options: { scop
   return { reset: names, file, defaults: Object.fromEntries(names.map((name) => [name, DEFAULT_ROLES[name]])) };
 }
 
+export type T3DelegateRole = "implementation" | "research" | "review" | "design";
+export type T3Isolation = "shared" | "worktree";
+
+export const T3_DELEGATE_ROLES: Record<RoleName, T3DelegateRole> = {
+  worker: "implementation",
+  scout: "research",
+  reviewer: "review",
+  designer: "design",
+};
+
+export function detectT3Env(env: NodeJS.ProcessEnv): boolean {
+  return Boolean(
+    env.T3_ACP_MCP_ENDPOINT
+    || env.T3_ACP_MCP_NODE
+    || env.T3_BOOT_SERVICE_UNIT
+    || env.T3_SERVICE_LAUNCHER_CONTEXT,
+  );
+}
+
+export interface T3PrepareOptions { role: string; task: string; cwd?: string; isolation?: string; title?: string }
+
+export function t3Prepare(cwd: string, env: NodeJS.ProcessEnv, options: T3PrepareOptions) {
+  if (env.HYBRID_SUBAGENTS_ROLE) throw new HyError("specialist", `This agent is the Hybrid Subagents ${env.HYBRID_SUBAGENTS_ROLE}; specialists do not delegate.`);
+  if (!isRole(options.role)) throw new HyError("usage", `Unknown role "${options.role}". Use ${ROLE_NAMES.join(", ")}.`);
+  const role = options.role;
+  if (!options.task.trim()) throw new HyError("task_missing", "Pass the task on standard input.");
+  const isolation = options.isolation ?? "shared";
+  if (isolation !== "shared" && isolation !== "worktree") throw new HyError("usage", "--isolation must be shared or worktree.");
+  if (options.title !== undefined && hasControlChars(options.title)) throw new HyError("usage", "--title must not contain control characters.");
+  const resolvedCwd = path.resolve(options.cwd ?? cwd);
+  const config = loadT3Config(resolvedCwd, env);
+  const roleConfig = config.roles[role];
+  const invalid = t3RoleErrors(role, roleConfig);
+  if (invalid.length) throw new HyError("config_invalid", `${invalid.join(" ")} Fix it with the hybrid-subagents-models skill.`);
+  const target: { providerInstanceId: string; driverKind?: string; model: string; options: Record<string, T3OptionValue> } = {
+    providerInstanceId: roleConfig.provider,
+    ...(roleConfig.driverKind ? { driverKind: roleConfig.driverKind } : {}),
+    model: roleConfig.model,
+    options: { ...roleConfig.options },
+  };
+  return {
+    backend: "t3" as const,
+    role,
+    delegateRole: T3_DELEGATE_ROLES[role],
+    isolation: isolation as T3Isolation,
+    ...(options.title ? { title: options.title } : {}),
+    target,
+    task: t3Brief(role, options.task),
+    sources: config.sources[role],
+    files: config.files,
+  };
+}
+
+export function t3ConfigShow(cwd: string, env: NodeJS.ProcessEnv) {
+  const config = loadT3Config(cwd, env);
+  const roles = Object.fromEntries(ROLE_NAMES.map((name) => [name, { ...config.roles[name], sources: config.sources[name] }]));
+  return { backend: "t3" as const, roles, files: config.files, errors: config.errors, warnings: config.warnings };
+}
+
+export interface T3ConfigSetOptions { provider?: string; driver?: string; model?: string; options?: string; scope?: string }
+
+export function t3ConfigSet(cwd: string, env: NodeJS.ProcessEnv, name: string, options: T3ConfigSetOptions) {
+  if (!isRole(name)) throw new HyError("usage", `Unknown role "${name}". Use ${ROLE_NAMES.join(", ")}.`);
+  const scope = parseScope(options.scope);
+  const current = loadT3Config(cwd, env).roles[name];
+  const role: T3RoleConfig = {
+    provider: current.provider,
+    ...(current.driverKind ? { driverKind: current.driverKind } : {}),
+    model: current.model,
+    options: { ...current.options },
+  };
+  const providerChanged = options.provider !== undefined && options.provider !== current.provider;
+  if (options.provider !== undefined) role.provider = options.provider;
+  if (providerChanged && options.driver === undefined) delete role.driverKind;
+  if (providerChanged && options.options === undefined) role.options = {};
+  if (options.driver !== undefined) {
+    if (options.driver === "default" || options.driver === "none" || options.driver === "") delete role.driverKind;
+    else role.driverKind = options.driver;
+  }
+  if (options.model !== undefined) role.model = options.model;
+  if (options.options !== undefined) {
+    let parsed: unknown;
+    try { parsed = JSON.parse(options.options); }
+    catch { throw new HyError("usage", "--options must be a JSON object of string or boolean values."); }
+    const err = t3OptionsError(parsed);
+    if (err) throw new HyError("usage", `--options ${err}.`);
+    role.options = parsed as Record<string, T3OptionValue>;
+  }
+  const file = saveT3Role(cwd, scope, name, role, env);
+  const effective = loadT3Config(cwd, env);
+  const shadowedByProject = scope === "user" && Object.values(effective.sources[name]).includes("project");
+  return { backend: "t3" as const, role: name, saved: role, file, effective: effective.roles[name], shadowedByProject };
+}
+
+export function t3ConfigReset(cwd: string, env: NodeJS.ProcessEnv, options: { scope?: string; role?: string }) {
+  const scope = parseScope(options.scope);
+  if (options.role !== undefined && !isRole(options.role)) throw new HyError("usage", `Unknown role "${options.role}".`);
+  const names = options.role ? [options.role as RoleName] : ROLE_NAMES;
+  const file = resetT3Roles(cwd, scope, names, env);
+  return { backend: "t3" as const, reset: names, file, defaults: Object.fromEntries(names.map((name) => [name, DEFAULT_T3_ROLES[name]])) };
+}
+
+export function t3Doctor(cwd: string, env: NodeJS.ProcessEnv) {
+  const checks: { name: string; ok: boolean; detail: string }[] = [];
+  const add = (name: string, ok: boolean, detail: string) => checks.push({ name, ok, detail });
+  const [major, minor] = process.versions.node.split(".").map(Number);
+  add("node", major > 22 || (major === 22 && minor >= 19), `Node.js ${process.versions.node} (22.19 or later required)`);
+  add("t3 environment", true, detectT3Env(env)
+    ? "T3 Code environment variables detected; verify live provider/model availability with orchestrator_capabilities"
+    : "no T3_* shell env vars detected (normal for direct MCP hosts such as Claude Code or Codex); verify live availability with orchestrator_capabilities");
+  if (env.HYBRID_SUBAGENTS_ROLE) add("role", false, `this agent is the ${env.HYBRID_SUBAGENTS_ROLE} specialist; specialists do not delegate`);
+  let config;
+  try {
+    config = loadT3Config(cwd, env);
+    add("config", !config.errors.length, config.errors.join(" ") || `valid (${[config.files.user, config.files.project].filter(Boolean).join(", ")})`);
+  } catch (error) { add("config", false, error instanceof Error ? error.message : String(error)); }
+  if (config) {
+    for (const name of ROLE_NAMES) {
+      const role = config.roles[name];
+      const opts = Object.keys(role.options).length ? ` ${JSON.stringify(role.options)}` : "";
+      const driver = role.driverKind && role.driverKind !== role.provider ? ` [driver=${role.driverKind}]` : "";
+      add(`role:${name}`, true, `${role.provider}${driver}/${role.model}${opts}`);
+    }
+    for (const warning of config.warnings) add("config warning", true, warning);
+  }
+  return { backend: "t3" as const, ok: checks.every((check) => check.ok), checks };
+}
+
 function commandVersion(command: string): Promise<string | undefined> {
   return new Promise((resolve) => {
     execFile(command, ["--version"], { timeout: 15_000 }, (error, stdout) => resolve(error ? undefined : oneLine(stdout, 120) || undefined));
   });
 }
 
-export async function doctor(deps: Deps) {
+export async function doctor(deps: Deps, options: { backend?: string } = {}) {
   const { env, herdr } = deps;
+  if (options.backend !== undefined && options.backend !== "herdr" && options.backend !== "t3") {
+    throw new HyError("usage", "--backend must be herdr or t3.");
+  }
+  if (options.backend === "t3" || (!options.backend && !detectBackend(env) && detectT3Env(env))) {
+    return t3Doctor(deps.cwd, env);
+  }
   const checks: { name: string; ok: boolean; detail: string }[] = [];
   const add = (name: string, ok: boolean, detail: string) => checks.push({ name, ok, detail });
   const [major, minor] = process.versions.node.split(".").map(Number);
