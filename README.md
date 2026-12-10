@@ -1,6 +1,6 @@
 # Hybrid Subagents
 
-役割ごとに異なるモデル・プロバイダーを組み合わせて使う専門Agent集です。Pi向けパッケージ **`pi-hybrid-subagents`** と、herdr上のClaude Code・Codex・GitHub Copilot CLIで使うプラグイン **`hybrid-subagents`**（下記「herdr版」）を提供します。
+役割ごとに異なるモデル・プロバイダーを組み合わせて使う専門Agent集です。Pi向けパッケージ **`pi-hybrid-subagents`** と、T3 Code・herdr・herdr-coreで使うプラグイン **`hybrid-subagents`**（下記「T3 Code版」「herdr版」）を提供します。
 
 Pi版は、通常のPiをMainにして、4種類の専門Agentを必要に応じて使い分ける軽量パッケージです。OMPの委任・レビュー方針を参考にし、起動、並列実行、結果回収、セッション継続はパッケージに同梱した **pi-subagents** に任せます。
 
@@ -176,18 +176,85 @@ Mainは毎ターン設定を読み直すため、保存後すぐに反映され�
 
 ## Reviewerの出力
 
-`agents/reviewer.md` の `outputSchema` をpi-subagentsへ渡し、ネイティブ `structured_output` で検証します。
+Pi版・herdr版・T3 Code版のすべてで、JSONスキーマや `structured_output` を使わず、軽量なMarkdown形式で返します。
+
+```markdown
+Verdict: correct | incorrect
+Summary: 1–3文で判定理由と確認上の制限（あれば）
+
+Findings:
+- [P1] 短い命令形のタイトル (`path/to/file.ts:10-18`)
+  不具合の内容、発生条件・コードパス、影響と修正の方向性
+```
+
+指摘がなければ `Findings: none` を返します。重要度はP0〜P3、行範囲は差分と重なる1始まりの範囲です。
+
+## T3 Code版（Antigravity / Claude Code / Codex / OpenCode など）
+
+[T3 Code](https://t3.codes) のオーケストレーション機能（`orchestrator_capabilities` / `delegate_task`）を使い、Antigravity・Claude Code・Codex・OpenCode などをMainにして、T3 Code上で有効な全プロバイダーから役割ごとの専門Agentを使い分けられるモードです。同じ `hybrid-subagents` プラグインが実行環境（T3 Code / herdr / herdr-core）を自動判別します。設計の詳細は [docs/t3-code-plugin-design.md](docs/t3-code-plugin-design.md) を参照してください。
+
+### 必要なもの
+
+- **T3 Code**（`orchestrator_capabilities` と `delegate_task` が利用できる環境）
+- Node.js 22.19以上（ヘルパーによる設定解決と役割プロンプト生成に使います）
+- 子Agentに割り当てるプロバイダーがT3 Code上で有効・ログイン済みであること
+
+### インストール
+
+| Mainホスト | 手順 |
+| --- | --- |
+| Antigravity（T3 Code） | リポジトリ内の `plugins/hybrid-subagents/skills/hybrid-subagents` と `plugins/hybrid-subagents/skills/hybrid-subagents-models` を `~/.gemini/config/skills/` へ配置またはシンボリックリンク（T3 CodeのAntigravityプロファイルは `~/.gemini/config/skills` を参照します）。プラグインとして使う場合は `~/.gemini/config/plugins/hybrid-subagents` に配置し、T3 Code側プロファイルに `plugins` が無ければリンクします |
+| Claude Code | `/plugin install hybrid-subagents --marketplace phni3j9a/hybrid-subagents`（2.1.275以上）、または `/plugin marketplace add phni3j9a/hybrid-subagents` → `/plugin install hybrid-subagents@hybrid-subagents` |
+| Codex | `codex plugin marketplace add phni3j9a/hybrid-subagents` → `codex plugin add hybrid-subagents@hybrid-subagents` |
+| OpenCode など（汎用Skill対応ホスト） | `plugins/hybrid-subagents/skills/hybrid-subagents` と `hybrid-subagents-models` をホストのSkillディレクトリ（`.agents/skills/` や `~/.config/opencode/skills/` 等）へ配置またはリンク |
+
+インストール後は新しいスレッドを開始します。Skillの自動発動に任せる構成（`rules/` は同梱しません）のため、ホストが自動でSkillを開かなかった場面では「hybrid subagentsで」と頼んでください。
+
+### 役割と初期値（T3 Code）
+
+| 役割 | `delegate_task` の `role` | 初期 `provider` | 初期モデル | 初期 `options` |
+| --- | --- | --- | --- | --- |
+| worker | `implementation` | `codex` | `gpt-6.2-sol` | `{"reasoningEffort":"high"}` |
+| scout | `research` | `codex` | `gpt-6.1-terra` | `{"reasoningEffort":"high"}` |
+| reviewer | `review` | `codex` | `gpt-6.2-astra` | `{"reasoningEffort":"high"}` |
+| designer | `design` | `claudeAgent` | `claude-fable-5-2` | `{"effort":"xhigh"}` |
+
+`provider` には T3 Code の `orchestrator_capabilities` で `canRunChildTask: true` となる任意の `providerInstanceId`（`codex`, `claudeAgent`, `antigravity`, `opencode`, `pi` やカスタムインスタンス）を割り当てられます。
+
+### 普段の使い方（T3 Code）
+
+- **起動と通知**: Mainがヘルパーの `t3 prepare` で役割設定とプロンプトを組み立て、T3 Codeの `delegate_task`（`mode: "async"`）を直接呼びます。完了時はT3 Codeが自動でMainを起こし、結果がそのまま返るため、herdr版のwatcher・`report.md`・`close --all` は不要です。
+- **ワークスペース（`isolation`）**: 既定は `shared`（共有ワークスペース。並列時はファイル担当を分離）で、独立ブランチやPR単位の作業だけ `worktree` を使います。
+- **再レビュー・修正**: 小さな指摘はMainが直接直し、再レビューや再チェックは `t3_thread_send` ではなく新しい `delegate_task` で起動します。
+- **バックアップモデル自動切替**: T3 Code版には設けません。設定したプロバイダーやモデルが利用できない場合は勝手に別モデルへ差し替えず、ユーザーへ報告します。
+
+### モデルの設定（T3 Code）
+
+チャットで「workerのモデルを変えたい」と頼むと、`hybrid-subagents-models` Skillが `orchestrator_capabilities` の実一覧をもとに、利用可能なプロバイダー・モデル・オプション・保存先を順に確認して保存します。設定ファイルはherdr版と同じファイルの `t3.roles` セクションに保存され、共存します。
+
+- ユーザー共通: `~/.config/hybrid-subagents/config.json`（`XDG_CONFIG_HOME` に従う）
+- プロジェクト: リポジトリの `.agents/hybrid-subagents.json`（優先）
 
 ```json
 {
-  "overall_correctness": "correct",
-  "explanation": "修正が必要な新規不具合は見つかりませんでした。",
-  "confidence": 0.9,
-  "findings": []
+  "t3": {
+    "roles": {
+      "worker": { "provider": "codex", "model": "gpt-6.2-sol", "options": { "reasoningEffort": "high" } },
+      "scout": { "provider": "antigravity", "model": "gemini-4-carbon", "options": { "thought_level": "high" } },
+      "designer": { "provider": "claudeAgent", "model": "claude-fable-5-2", "options": { "effort": "xhigh", "fastMode": true } }
+    }
+  }
 }
 ```
 
-指摘には `title`、`body`（問題・発生条件・影響）、P0〜P3に対応する `priority`（0〜3）、`confidence`、`file_path`、`line_start`、`line_end` が入ります。行範囲の差分との対応など意味的な条件はReviewerの指示に含めています。スキーマだけでコード上の主張の正しさまで証明するものではありません。
+ヘルパーCLIから直接操作・診断もできます:
+
+```text
+node <skill-dir>/scripts/hybrid-subagents.ts config show --backend t3
+node <skill-dir>/scripts/hybrid-subagents.ts config set worker --backend t3 --provider antigravity --model gemini-4-neon --options '{"thought_level":"high"}' --scope user
+node <skill-dir>/scripts/hybrid-subagents.ts config reset --backend t3 --scope user
+node <skill-dir>/scripts/hybrid-subagents.ts doctor --backend t3
+```
 
 ## herdr版（Claude Code / Codex / GitHub Copilot CLI）
 
@@ -210,8 +277,8 @@ Mainは毎ターン設定を読み直すため、保存後すぐに反映され�
 
 インストール後は新しいセッションを開始します。プラグインには2つのSkillが入ります。
 
-- `hybrid-subagents`: 委任方針。herdr内で委任が役立つときと、完了通知が届いたときに使われます。
-- `hybrid-subagents-models`: 役割ごとのCLI・モデル・推論強度・Fastの表示と変更。
+- `hybrid-subagents`: 委任方針。T3 Codeやherdr/herdr-core内で委任が役立つときと、`[hybrid-subagents]` 通知が届いたときに使われます。
+- `hybrid-subagents-models`: 役割ごとのプロバイダー／CLI・モデル・オプションの表示と変更。
 
 Claude Codeでは `/hybrid-subagents:hybrid-subagents` のように、プラグイン名付きで表示されます。
 
@@ -232,7 +299,7 @@ herdrのペインでMainを起動し、普段どおり依頼します。Mainは�
 
 - **配置**: herdr TUI版では最初の専門Agentを起動するとMainのペインが左40%・右60%に分かれ、専門Agentは右側に縦に積まれて高さが均等にそろいます（閉じるとそろえ直し、全部閉じると全幅に戻ります）。herdr-core (`hc`) ではレイアウトを変更せず、Mainの子ターミナルとしてバックグラウンド起動します（スマホアプリ等からの利用時に分割で狭くならないようにするため）。
 - **完了通知**: Mainは専門Agentの起動後、待機や状態確認を繰り返さずにターンを終えます。見張り役のプロセスがherdrのイベントを購読し（ポーリングなし）、専門Agentが報告を書いて終わると、Mainが待機状態のときに `[hybrid-subagents]` で始まる1行の通知をMainに送ります。同時に終わった分は1回にまとめます。
-- **報告**: 指示書と報告はリポジトリの外、`~/.local/state/hybrid-subagents/`（`XDG_STATE_HOME` に従う）に置きます。Reviewerの報告はPi版と同じスキーマのJSONで、ヘルパーが検証します。報告がない・不正な場合は、同じ専門Agentに1回だけ再依頼します。
+- **報告**: 指示書と報告はリポジトリの外、`~/.local/state/hybrid-subagents/`（`XDG_STATE_HOME` に従う）に置きます。Reviewerを含め全役割が軽量なMarkdown（`report.md`）で報告します。報告がない場合は、同じ専門Agentに1回だけ再依頼します。
 - **起動時の確認画面**: フォルダ信頼、Claude Codeのフルアクセス警告、Codexの更新案内は自動で承諾します。知らない画面で止まった場合はペインを残してMainに知らせます。
 - **後片付け**: 不要になった専門AgentはMainが閉じます。タスクがすべて終わるとMainが全ペインを閉じ、実行用ファイルも削除します。Mainが終了した場合も、見張り役が専門Agentをすべて閉じます。
 
@@ -287,10 +354,10 @@ node <skill-dir>/scripts/hybrid-subagents.ts config show   役割ごとの実効
 | `src/models.ts` | 推奨初期値、モデル表現とFast対応判定 |
 | `src/model-command.ts` | 役割別のモデル・Thinking・Fast選択メニュー |
 | `src/native-settings.ts` | ネイティブ設定の読み取りと保存 |
-| `plugins/hybrid-subagents/` | herdr版プラグイン。`plugin.json`（Codex・Copilot CLI）と `.claude-plugin/plugin.json`（Claude Code）、Skill、役割の指示書、ヘルパー |
+| `plugins/hybrid-subagents/` | T3 Code・herdr・herdr-core対応プラグイン。`plugin.json`（Codex・Copilot CLI・Antigravity）と `.claude-plugin/plugin.json`（Claude Code）、Skill、バックエンド別リファレンス（`references/{t3-code,herdr}.md`）、役割の指示書、ヘルパー |
 | `.claude-plugin/`、`.agents/plugins/`、`.github/plugin/` | Claude Code・Codex・Copilot CLI向けのマーケットプレイス |
 
-herdr版プラグインはnpmで配布するPi版パッケージには含めません。
+プラグイン一式（`plugins/hybrid-subagents/`）はnpmで配布するPi版パッケージには含めません。
 
 Mainへの適用にはPiの構造化prompt sectionを使い、他のExtensionの指示やprompt cacheを維持します。子AgentへMain用ポリシーを再注入しません。組み込みの `worker`、`scout`、`reviewer` は上書きしません。
 
@@ -318,10 +385,10 @@ npm run check
 npm pack --dry-run
 ```
 
-テストは一時ディレクトリを使い、実際のPi／pi-subagentsのAgent発見、起動前の契約解決、子セッション起動、標準Fastのpriority付与と他ホスト拡張との共存、per-run overrideの受け入れ、保持セッションの再オープン、ReviewerのJSON Schemaを確認します。通常のテストは外部モデルへリクエストを送らず、ユーザーの認証・Pi設定を変更しません。
+テストは一時ディレクトリを使い、実際のPi／pi-subagentsのAgent発見、起動前の契約解決、子セッション起動、標準Fastのpriority付与と他ホスト拡張との共存、per-run overrideの受け入れ、保持セッションの再オープン、ReviewerのMarkdown出力指示を確認します。通常のテストは外部モデルへリクエストを送らず、ユーザーの認証・Pi設定を変更しません。
 
 実モデルの応答品質、費用、プロバイダーの認証成功、実作業を伴う並列実行／Resumeは、認証済み環境で別途確認してください。
 
-herdr版のテストは、メモリ上の擬似herdrと偽の `herdr` コマンド・ソケットを使います。対象は、設定の解決、各CLIの起動引数、ペイン配置、起動・追加指示・終了、見張り役の通知と後片付け、herdrとの通信形式、マニフェストの整合性です。マニフェストは `claude plugin validate --strict` でも確認できます。
+プラグイン版のテストは、T3 Code用の設定解決・`t3 prepare`・`doctor --backend t3`・CLI入出力に加え、メモリ上の擬似herdr／herdr-coreと偽のコマンド・ソケットを使って、herdr向け設定解決、各CLIの起動引数、ペイン配置、起動・追加指示・終了、見張り役の通知と後片付け、通信形式、マニフェストの整合性を確認します。マニフェストは `claude plugin validate --strict` でも確認できます。
 
 参考: [Pi](https://github.com/earendil-works/pi)、[pi-subagents](https://github.com/nicobailon/pi-subagents)、[Oh My Pi](https://github.com/can1357/oh-my-pi)。由来とライセンスは [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) を参照してください。

@@ -53,7 +53,7 @@ test("later specialists stack below with equal heights and skip names herdr alre
   const second = await start(deps, { role: "designer", task: "b" });
   const third = await start(deps, { role: "reviewer", task: "c" });
   assert.equal(second.name, "designer-2");
-  assert.equal(third.report.endsWith("report.json"), true);
+  assert.equal(third.report.endsWith("report.md"), true);
   assert.equal(herdr.starts[1].kind, "claude");
   const sizes = herdr.sizes();
   for (const pane of ["w1:p2", "w1:p3", "w1:p4"]) assert.ok(Math.abs(sizes[pane].height - 1 / 3) < 1e-6);
@@ -108,7 +108,7 @@ test("send starts a new turn with its own brief and report, but not while the sp
   herdr.setStatus("w1:p2", "idle");
   const result = await send(deps, "reviewer-1", "Also check tests.");
   assert.equal(result.turn, 2);
-  assert.ok(result.report.endsWith(path.join("reviewer-1", "report-2.json")));
+  assert.ok(result.report.endsWith(path.join("reviewer-1", "report-2.md")));
   const record = readChild(dir(), "reviewer-1")!;
   assert.match(readFileSync(record.brief, "utf8"), /# Follow-up 2 for reviewer-1/);
   assert.match(herdr.prompts.at(-1)!.text, /brief-2\.md/);

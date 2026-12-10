@@ -22,7 +22,6 @@ const { registerRequiredChildExtensions } = await import("pi-subagents/required-
 const { createDefaultChildSessionFactory } = await import("../node_modules/pi-subagents/src/runs/shared/child-session.js");
 const { discoverAgents } = await import("../node_modules/pi-subagents/src/agents/agents.js");
 const { getModels } = await import("@earendil-works/pi-ai/compat");
-const { Compile } = await import("typebox/compile");
 const { resolvePiLaunchToolPlan } = await import("../node_modules/pi-subagents/src/runs/shared/child-tool-plan.js");
 const sessionManagers = new Map<string, SessionManager>();
 const sessions = new Map<string, any>();
@@ -112,18 +111,11 @@ test("per-run model and thinking overrides are left to the native runtime", asyn
   await child.dispose();
 });
 
-test("native reviewer schema accepts empty findings and rejects malformed priorities/ranges", () => {
+test("reviewer uses lightweight Markdown output without a JSON outputSchema", () => {
   const agent = discoverAgents(fixture, "both").agents.find((item) => item.name === "hybrid-subagents.reviewer")!;
-  assert.ok(agent.outputSchema);
-  const validator = Compile(agent.outputSchema);
-  const correct = { overall_correctness: "correct", explanation: "No actionable defects found.", confidence: 0.8, findings: [] };
-  assert.ok(validator.Check(correct));
-  const finding = { title: "Handle an empty token", body: "The new empty-token path throws before returning a response.", priority: 1, confidence: 0.95, file_path: "src/auth.ts", line_start: 5, line_end: 6 };
-  const result = { ...correct, overall_correctness: "incorrect", findings: [finding] };
-  assert.ok(validator.Check(result));
-  assert.equal(validator.Check({ ...result, findings: [{ ...finding, priority: 4 }] }), false);
-  assert.equal(validator.Check({ ...result, findings: [{ ...finding, line_start: 0 }] }), false);
-  assert.equal(validator.Check({ ...correct, confidence: 2 }), false);
+  assert.equal(agent.outputSchema, undefined);
+  assert.match(agent.systemPrompt, /Verdict: correct \| incorrect/);
+  assert.match(agent.systemPrompt, /Findings:/);
 });
 
 test("native thinking ceiling remains authoritative", async () => {

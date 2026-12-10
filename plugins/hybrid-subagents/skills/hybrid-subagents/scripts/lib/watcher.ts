@@ -1,6 +1,6 @@
 import { existsSync, rmSync } from "node:fs";
 import path from "node:path";
-import { fixLine, nudgeLine } from "./brief.ts";
+import { nudgeLine } from "./brief.ts";
 import { dialogStep, isBusyScreen, isReadyScreen } from "./dialogs.ts";
 import type { AgentStatus, Herdr, HerdrEvent, Subscription } from "./herdr.ts";
 import { rebalance } from "./layout.ts";
@@ -211,7 +211,7 @@ export class Watcher {
         continue;
       }
       if (isReadyScreen(child.config.runtime, screen)) {
-        const report = checkReport(child.role, child.report);
+        const report = checkReport(child.report);
         if (w.active || report.status !== "missing") {
           w.active = true;
           await this.finished(child, w);
@@ -245,7 +245,7 @@ export class Watcher {
   watch(child: ChildRecord): WatchRecord {
     const saved = readWatch(this.dir, child.name);
     if (saved && saved.turn === child.turn) return saved;
-    return { turn: child.turn, afterSeq: child.promptSeq, active: false, nudged: false, fixRequested: false, notified: false, blockedNotified: false, gone: saved?.gone ?? false };
+    return { turn: child.turn, afterSeq: child.promptSeq, active: false, nudged: false, notified: false, blockedNotified: false, gone: saved?.gone ?? false };
   }
 
   async evaluate(child: ChildRecord, status: AgentStatus, seq?: number): Promise<void> {
@@ -281,34 +281,28 @@ export class Watcher {
   }
 
   async finished(child: ChildRecord, w: WatchRecord): Promise<void> {
-    const report = checkReport(child.role, child.report);
+    const report = checkReport(child.report);
     if (report.status === "ok") {
       w.notified = true;
       this.enqueue({ kind: "completed", name: child.name, report: child.report });
       return;
     }
-    const retry = report.status === "missing" ? !w.nudged : !w.fixRequested;
-    if (!retry) {
+    if (w.nudged) {
       w.notified = true;
-      this.enqueue(report.status === "missing"
-        ? { kind: "no_report", name: child.name, report: child.report }
-        : { kind: "invalid_report", name: child.name, report: child.report, errors: report.errors });
+      this.enqueue({ kind: "no_report", name: child.name, report: child.report });
       return;
     }
     const before = await this.herdr.agentGet(child.paneId);
-    if (report.status === "missing") w.nudged = true; else w.fixRequested = true;
+    w.nudged = true;
     w.active = false;
     w.afterSeq = before?.state_change_seq ?? w.afterSeq;
-    const text = report.status === "missing" ? nudgeLine(child.report) : fixLine(child.report, report.errors);
-    this.log(`${child.name}: ${report.status} report, asking again`);
-    try { await this.herdr.agentPrompt(child.paneId, oneLine(text, 1500)); }
+    this.log(`${child.name}: missing report, asking again`);
+    try { await this.herdr.agentPrompt(child.paneId, oneLine(nudgeLine(child.report), 1500)); }
     catch (error) {
       // Without the retry there is nothing left to wait for; report what we have.
       this.log(`${child.name}: retry prompt failed (${error instanceof Error ? error.message : String(error)})`);
       w.notified = true;
-      this.enqueue(report.status === "missing"
-        ? { kind: "no_report", name: child.name, report: child.report }
-        : { kind: "invalid_report", name: child.name, report: child.report, errors: report.errors });
+      this.enqueue({ kind: "no_report", name: child.name, report: child.report });
     }
   }
 

@@ -103,21 +103,11 @@ test("a specialist that stops without a report is asked once, then reported", as
   assert.match(mainPrompts()[0], /worker-1 stopped without a report/);
 });
 
-test("an invalid review is sent back once, then reported with its errors", async () => {
+test("a reviewer completes normally with a lightweight Markdown report", async () => {
   const reviewer = await start(deps, { role: "reviewer", task: "Review." });
   await watcher.start();
-  await finish(reviewer.pane, "reviewer-1", '{"overall_correctness":"maybe"}');
-  assert.match(childPrompts(reviewer.pane)[1], /is invalid: .*\$\.overall_correctness must be one of correct, incorrect/);
-  await finish(reviewer.pane, "reviewer-1", "{}");
-  assert.match(mainPrompts()[0], /reviewer-1 wrote an invalid report .*overall_correctness is required/);
-});
-
-test("a valid review after a fix request completes normally", async () => {
-  const reviewer = await start(deps, { role: "reviewer", task: "Review." });
-  await watcher.start();
-  await finish(reviewer.pane, "reviewer-1", "not json");
-  await finish(reviewer.pane, "reviewer-1", JSON.stringify({ overall_correctness: "correct", explanation: "Fine.", confidence: 0.8, findings: [] }));
-  assert.match(mainPrompts()[0], /reviewer-1 completed/);
+  await finish(reviewer.pane, "reviewer-1", "Verdict: correct\nSummary: Fine.\n\nFindings: none\n");
+  assert.match(mainPrompts()[0], /reviewer-1 completed; report: .*report\.md/);
 });
 
 test("unknown prompts are reported once; recognized dialogs are answered silently", async () => {
