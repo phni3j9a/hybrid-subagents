@@ -1,15 +1,11 @@
 import { readFileSync } from "node:fs";
 import type { RoleName } from "./config.ts";
-import { REVIEW_SCHEMA_URL } from "./report.ts";
 
 export function roleText(role: RoleName): string {
   return readFileSync(new URL(`../../roles/${role}.md`, import.meta.url), "utf8").trim();
 }
 
-function finishing(role: RoleName, report: string): string {
-  const format = role === "reviewer"
-    ? `Write exactly one JSON object, with no Markdown fence, that matches this JSON Schema:\n\n\`\`\`json\n${readFileSync(REVIEW_SCHEMA_URL, "utf8").trim()}\n\`\`\``
-    : "Write Markdown. Start with the outcome, then the details your role asks for.";
+function finishing(report: string): string {
   return [
     "## How to finish",
     "",
@@ -18,7 +14,7 @@ function finishing(role: RoleName, report: string): string {
     `- As your last step, write the final report to \`${report}\` (overwrite it if it exists), then end your turn.`,
     "- Main reads only that file, never your screen, so the report must stand on its own.",
     "",
-    format,
+    "Write concise Markdown. Start with the outcome, then the details your role asks for.",
   ].join("\n");
 }
 
@@ -36,7 +32,7 @@ export function initialBrief(name: string, role: RoleName, task: string, report:
     "",
     task.trim(),
     "",
-    finishing(role, report),
+    finishing(report),
     "",
   ].join("\n");
 }
@@ -51,7 +47,7 @@ export function followUpBrief(name: string, role: RoleName, turn: number, messag
     "",
     message.trim(),
     "",
-    finishing(role, report),
+    finishing(report),
     "",
   ].join("\n");
 }
@@ -61,6 +57,3 @@ export const promptLine = (brief: string, report: string) =>
 
 export const nudgeLine = (report: string) =>
   `Your turn ended without a report. Write your final report to ${report} as described in your brief, then end your turn.`;
-
-export const fixLine = (report: string, errors: string[]) =>
-  `The report at ${report} is invalid: ${errors.slice(0, 5).join("; ")}. Rewrite it to match the schema in your brief, then end your turn.`;

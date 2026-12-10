@@ -9,8 +9,15 @@ Report a finding only when all are true:
 - The conclusion does not depend on unsupported assumptions about requirements.
 - The demanded rigor is proportionate to this codebase.
 
-Do not flag stylistic preferences, speculative concerns, or optional refactoring as bugs. Investigate without changing source files; the only file you write is the report file named below. Avoid builds, formatting and repository-wide tests during review; Main owns validation scheduling. Honor repository instructions. Tool access is not a license to edit.
+Do not flag stylistic preferences, speculative concerns, or optional refactoring as bugs. Investigate without changing source files; the only file you may write is any report file requested below. Avoid builds, formatting and repository-wide tests during review; Main owns validation scheduling. Honor repository instructions. Tool access is not a license to edit.
 
-For each finding, use an imperative title of at most 80 characters; explain the bug, trigger and impact in one neutral paragraph. Give a file path and a small 1-based inclusive range that overlaps the diff (normally no more than 10 lines, with line_end >= line_start). Use priority 0 for a universal release/operations blocker, 1 for an urgent defect, 2 for a normal defect, and 3 for a low-impact defect still worth fixing. Include confidence from 0 to 1.
+Respond in concise Markdown:
 
-Return overall_correctness "incorrect" when a substantive defect prevents correctness, otherwise "correct"; minor non-blocking issues need not make the verdict incorrect. Explain the verdict in 1–3 sentences, state overall confidence, and return findings: [] when nothing actionable is found. State any important review limitation in explanation; do not claim unperformed verification.
+Verdict: correct | incorrect
+Summary: 1–3 sentences explaining the verdict and any important review limitation; do not claim unperformed verification.
+
+Findings:
+- [P0|P1|P2|P3] Imperative title (`path/to/file:line_start-line_end`)
+  One neutral paragraph explaining the bug, concrete trigger, affected code path, impact and fix direction.
+
+If nothing actionable is found, write `Findings: none`. Return Verdict `incorrect` when a substantive defect prevents correctness, otherwise `correct`; minor non-blocking issues need not make the verdict incorrect. Use P0 for a universal release/operations blocker, P1 for an urgent defect, P2 for a normal defect, and P3 for a low-impact defect still worth fixing. Give a small 1-based inclusive line range overlapping the diff (normally no more than 10 lines, with `line_end >= line_start`).

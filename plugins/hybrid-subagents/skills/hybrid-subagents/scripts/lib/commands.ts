@@ -106,7 +106,7 @@ export async function start(deps: Deps, options: StartOptions) {
         const plan = planSplit(root, ctx.mainPane, existing.map((child) => child.paneId));
         return herdr.paneSplit(plan.target, { direction: plan.direction, ratio: plan.ratio, cwd, env: childEnv });
       })();
-    const files = turnFiles(ctx.dir, name, role, 1);
+    const files = turnFiles(ctx.dir, name, 1);
     const child: ChildRecord = {
       name, role, config: roleConfig, paneId: pane.pane_id, tabId: pane.tab_id, cwd, createdAt: new Date().toISOString(),
       turn: 1, brief: files.brief, report: files.report, promptSeq: 0, blockedAtStart: true,
@@ -180,7 +180,7 @@ async function sendLocked(deps: Deps, ctx: MainContext, name: string, message: s
   } else {
     if (!message.trim()) throw new HyError("task_missing", "Pass the follow-up message on standard input.");
     record.turn += 1;
-    Object.assign(record, turnFiles(ctx.dir, name, record.role, record.turn));
+    Object.assign(record, turnFiles(ctx.dir, name, record.turn));
     writeFileAtomic(record.brief, followUpBrief(name, record.role, record.turn, message, record.report));
   }
   await prompt(deps, ctx, record, info);
@@ -265,7 +265,7 @@ export async function list(deps: Deps) {
     return {
       name: child.name, role: child.role, runtime: child.config.runtime, model: child.config.model,
       pane: child.paneId, status: info?.agent_status ?? "gone", turn: child.turn,
-      report: child.report, reportStatus: checkReport(child.role, child.report).status,
+      report: child.report, reportStatus: checkReport(child.report).status,
     };
   }));
   return { main: ctx.mainPane, children };

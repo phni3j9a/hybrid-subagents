@@ -36,13 +36,13 @@ test("Claude Code, Codex and Copilot manifests and marketplaces describe the sam
   assert.deepEqual([codex.policy.installation, codex.category], ["AVAILABLE", "Productivity"]);
 });
 
-test("skills, roles and the review schema ship inside the plugin; the Pi npm package excludes them", () => {
+test("skills and roles ship inside the plugin; the Pi npm package excludes them", () => {
   for (const name of readdirSync(path.join(plugin, "skills"))) {
     const text = readFileSync(path.join(plugin, "skills", name, "SKILL.md"), "utf8");
     assert.match(text, new RegExp(`^---\\nname: ${name}\\ndescription: [^\\n"]+\\n`), `${name} frontmatter`);
   }
   for (const role of ROLE_NAMES) assert.ok(existsSync(path.join(plugin, "skills", "hybrid-subagents", "roles", `${role}.md`)), role);
-  assert.ok(existsSync(path.join(plugin, "skills", "hybrid-subagents", "schemas", "review.schema.json")));
+  assert.equal(existsSync(path.join(plugin, "skills", "hybrid-subagents", "schemas")), false);
   assert.equal(json("package.json").files.includes("plugins"), false);
 });
 

@@ -27,11 +27,10 @@ export interface ChildRecord {
 /** Watcher bookkeeping for the current turn. Written only by the watcher. */
 export interface WatchRecord {
   turn: number;
-  /** Activity counts only after this state sequence: the prompt, a nudge or a fix request. */
+  /** Activity counts only after this state sequence: the prompt or a nudge. */
   afterSeq: number;
   active: boolean;
   nudged: boolean;
-  fixRequested: boolean;
   notified: boolean;
   blockedNotified: boolean;
   gone: boolean;
@@ -75,11 +74,11 @@ export function writeWatch(dir: string, name: string, record: WatchRecord): void
 }
 
 /** Brief and report paths for a turn: brief.md/report.md first, then brief-2.md/report-2.md, … */
-export function turnFiles(dir: string, name: string, role: RoleName, turn: number): { brief: string; report: string } {
+export function turnFiles(dir: string, name: string, turn: number): { brief: string; report: string } {
   const suffix = turn > 1 ? `-${turn}` : "";
   return {
     brief: path.join(childDir(dir, name), `brief${suffix}.md`),
-    report: path.join(childDir(dir, name), `report${suffix}.${role === "reviewer" ? "json" : "md"}`),
+    report: path.join(childDir(dir, name), `report${suffix}.md`),
   };
 }
 
