@@ -24,12 +24,12 @@ Pi版は、通常のPiをMainにして、4種類の専門Agentを必要に応じ
 
 ## インストール
 
-検証対象: **Pi 1.6.0 / pi-subagents 0.87.0（同梱）/ Node.js 22.19以上**。旧 `@mariozechner/*` 世代のPiは対象外です。
+検証対象: **Pi 1.10.0 / pi-subagents 0.90.0（同梱）/ Node.js 22.19以上**。旧 `@mariozechner/*` 世代のPiは対象外です。
 
 Piが未導入なら、先に導入します。
 
 ```sh
-npm install -g @earendil-works/pi-coding-agent@1.6.0
+npm install -g @earendil-works/pi-coding-agent@1.10.0
 ```
 
 Hybrid SubagentsだけをPiパッケージとして登録してください。pi-subagentsは同梱されているため、別にインストールする必要はありません。
@@ -44,7 +44,7 @@ pi install npm:pi-hybrid-subagents
 pi remove npm:pi-subagents
 ```
 
-未公開の最新版を試す場合は、`npm:pi-hybrid-subagents` の代わりに `git:github.com/phni3j9a/hybrid-subagents` を指定します。Pi 1.2では、Hybrid Subagentsだけを更新する場合は `pi update npm:pi-hybrid-subagents`、全パッケージを更新する場合は `pi update --extensions` を使います（`pi update` 単独はPi本体の更新です）。
+未公開の最新版を試す場合は、`npm:pi-hybrid-subagents` の代わりに `git:github.com/phni3j9a/hybrid-subagents` を指定します。Hybrid Subagentsだけを更新する場合は `pi update npm:pi-hybrid-subagents`、全パッケージを更新する場合は `pi update --extensions` を使います（`pi update` 単独はPi本体の更新です）。
 
 旧リポジトリ名で導入したGitHub版からnpm版へ切り替える場合は、二重に読み込まれないよう、先に元のソース指定で登録を外してください。保存済み設定は上記のとおり新しい名前へ書き換え、旧独自Fast設定は下記の手順で再設定してください。
 
@@ -126,9 +126,9 @@ ScoutのWeb調査には、pi-web-accessなどWebツールを提供するExtensio
 
 ### Fastモード
 
-**legacyの `openai-codex` プロバイダーに限り**、Fastモードのon/offを選べます。認証方式ではなく、選択モデルのプロバイダー名で判定します。pi-subagents標準の `fast: true` が子のリクエストに `service_tier: "priority"` を付けます。優先処理の利用可否・速度・利用枠や費用への影響はプロバイダー側の扱いに依存します。
+**legacyの `openai-codex` プロバイダーに限り**、Fastモードのon/offを選べます。認証方式ではなく、選択モデルのプロバイダー名で判定します。pi-subagents標準の `fast: true` が子のリクエストに `service_tier`（既定 `"priority"`。pi-subagentsの `fastServiceTier` 設定に従います）を付けます。優先処理の利用可否・速度・利用枠や費用への影響はプロバイダー側の扱いに依存します。
 
-- Pi 1.2の `openai`（Sign in with ChatGPTを含む）やAnthropicなどではFast選択を表示せず、offとして保存します。認証やモデルをlegacyへ自動変更しません。
+- `openai`（Sign in with ChatGPTを含む）やAnthropicなどではFast選択を表示せず、offとして保存します。認証やモデルをlegacyへ自動変更しません。
 - モデル・Thinking・Fastは、pi-subagents標準の `subagents.agentOverrides` にまとめて保存します。独自のリクエスト書き換えや子拡張はありません。
 - 保持セッションの設定はpi-subagentsに任せます。新設定を確実に適用するには新しい子Agentを開始してください。
 
@@ -144,7 +144,7 @@ ScoutのWeb調査には、pi-web-accessなどWebツールを提供するExtensio
 { "backupModels": { "hybrid-subagents.worker": "anthropic/claude-opus-5-5:high" } }
 ```
 
-子Agentがモデルを利用できずに失敗した場合（レート制限・利用枠・過負荷・認証やモデル権限。Pi自身の自動リトライ後）、Mainは確認なしで同じ役割の**新しい子Agent**をバックアップモデルで1回だけ起動します（per-runの `model` 指定と `fast: false`。バックアップではFastを使いません）。新しい子には元の依頼、失敗した子の結果とtranscriptを渡し、現在のワークスペースを確認して完了済みの手順やpush・PR作成などの外部操作を繰り返さずに続けるよう指示します。会話の途中状態は引き継がれないため、途中で失敗した場合はまれに作業が重複する可能性があります。Mainは切替を報告します。バックアップの連鎖や未登録モデルへの切替はしません。
+子Agentがモデルを利用できずに失敗した場合（レート制限・利用枠・過負荷・認証やモデル権限。Pi自身の自動リトライ後）、Mainは確認なしで同じ役割の**新しい子Agent**をバックアップモデルで1回だけ起動します（per-runの `model` 指定と `options: { fast: false }`。バックアップではFastを使いません）。新しい子には元の依頼、失敗した子の結果とtranscriptを渡し、現在のワークスペースを確認して完了済みの手順やpush・PR作成などの外部操作を繰り返さずに続けるよう指示します。会話の途中状態は引き継がれないため、途中で失敗した場合はまれに作業が重複する可能性があります。Mainは切替を報告します。バックアップの連鎖や未登録モデルへの切替はしません。
 
 Mainは毎ターン設定を読み直すため、保存後すぐに反映されます（`/reload` は不要）。ユーザー設定と信頼済みプロジェクト設定のうち、プロジェクトの値が優先されます。プロジェクトで削除するとユーザー設定の値が使われます。切替はMainの委任方針（Skill）に基づく判断で、子Agentのモデル照合（pi-subagents）はバックアップを期待値として通常どおり行われます。主モデルが未認証で子が起動できない場合も対象です。
 

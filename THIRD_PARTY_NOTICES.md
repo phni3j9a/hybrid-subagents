@@ -33,6 +33,6 @@ SOFTWARE.
 Pi and pi-subagents are MIT-licensed upstream dependencies, not Hybrid Subagents forks.
 Pi is provided by the host. pi-subagents is bundled unmodified in the published package (`bundleDependencies`), together with its own dependencies. Each bundled package keeps its license file under `node_modules/`.
 
-- Pi 1.5.0: https://github.com/earendil-works/pi
-- pi-subagents 0.87.0 (MIT, Copyright (c) 2026 Nico Bailon): https://github.com/nicobailon/pi-subagents
+- Pi 1.10.0: https://github.com/earendil-works/pi
+- pi-subagents 0.90.0 (MIT, Copyright (c) 2026 Nico Bailon): https://github.com/nicobailon/pi-subagents
 - Bundled with pi-subagents: jiti (MIT), undici (MIT), acorn (MIT), yaml (ISC), @js-temporal/polyfill (ISC), jsbi (Apache-2.0)
