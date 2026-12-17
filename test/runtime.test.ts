@@ -20,6 +20,7 @@ const { resolveSubagentLaunchContract } = await import("pi-subagents/preflight")
 const { registerRequiredChildExtensions } = await import("pi-subagents/required-child-extensions");
 // Exercise the pinned runtime offline, including its own Fast extension.
 const { createDefaultChildSessionFactory } = await import("../node_modules/pi-subagents/src/runs/shared/child-session.js");
+const { resolveEffectiveAcceptance, formatAcceptancePrompt, evaluateAcceptance } = await import("../node_modules/pi-subagents/src/runs/shared/acceptance.js");
 const { discoverAgents } = await import("../node_modules/pi-subagents/src/agents/agents.js");
 const { getModels } = await import("@earendil-works/pi-ai/compat");
 const { resolvePiLaunchToolPlan } = await import("../node_modules/pi-subagents/src/runs/shared/child-tool-plan.js");
@@ -61,6 +62,33 @@ test("installed package discovery preserves builtins and registers four namespac
     assert.equal(agent.defaultTimeoutMs, 4 * 60 * 60 * 1000, "4-hour run deadline instead of the 30-minute backstop");
   }
   assert.ok(discovered.agents.some((item) => item.name === "worker" && item.source === "builtin"));
+});
+
+test("only Reviewer and Scout skip native acceptance reports by default", async () => {
+  const { agents } = discoverAgents(fixture, "both");
+  for (const name of ["hybrid-subagents.worker", "hybrid-subagents.designer"]) {
+    const agent = agents.find((item) => item.name === name);
+    assert.ok(agent, name);
+    assert.equal(agent.acceptanceRole, undefined, name);
+  }
+  for (const [name, output] of Object.entries({
+    "hybrid-subagents.reviewer": "Verdict: correct\nSummary: No defects found.\nFindings: none",
+    "hybrid-subagents.scout": "Entry point: `src/models.ts`.",
+  })) {
+    const agent = agents.find((item) => item.name === name);
+    assert.ok(agent, name);
+    assert.equal(agent.acceptanceRole, "read-only", name);
+    for (const background of [false, true]) {
+      const acceptance = resolveEffectiveAcceptance({
+        agentName: name, acceptanceRole: agent.acceptanceRole, explicit: agent.defaultAcceptance,
+        mode: "single", async: background,
+      });
+      assert.equal(acceptance.level, "none", name);
+      assert.equal(formatAcceptancePrompt(acceptance), "", name);
+      const ledger = await evaluateAcceptance({ acceptance, output, cwd: fixture });
+      assert.equal(ledger.status, "not-required", name);
+    }
+  }
 });
 
 for (const name of Object.keys(ROLES) as RoleName[]) {

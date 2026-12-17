@@ -50,8 +50,12 @@ test("automatically applies policy on every Main turn without replacing other pr
       const event = { systemPrompt: "Pi Main", systemPromptOptions: { selectedTools: [tool], sections: { existing: "preserve" } as Record<string, string> } };
       assert.equal(await h.handlers.get("before_agent_start")!(event, h.ctx), undefined);
       assert.equal(event.systemPromptOptions.sections.existing, "preserve");
-      assert.match(event.systemPromptOptions.sections["hybrid-subagents"], /hybrid-subagents.worker/);
-      assert.match(event.systemPromptOptions.sections["hybrid-subagents"], /entirely Main's decision/);
+      const policy = event.systemPromptOptions.sections["hybrid-subagents"];
+      assert.match(policy, /hybrid-subagents.worker/);
+      assert.match(policy, /entirely Main's decision/);
+      assert.match(policy, /Verdict: incorrect/);
+      assert.match(policy, /accepted findings/i);
+      assert.match(policy, /one review/i);
     }
     assert.equal(h.notifications.length, 0);
   } finally { h.handlers.get("session_shutdown")?.(); }

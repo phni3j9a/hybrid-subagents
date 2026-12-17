@@ -99,7 +99,9 @@ Designerには最も高価なモデルを割り当てる想定のため、UIの�
 - Reviewerは証拠のある新規不具合だけを報告し、原則として編集しません。
 - Planner専用Agent、必須レビュー、合格までの反復、指摘台帳、独自Checkpointはありません。
 
-Scout／Reviewerの非編集方針はプロンプトによる役割定義です。4つのAgentには独自のツール許可リスト・禁止リストを設定しておらず、Pi／OS／既存Extensionの権限設定はそのまま適用されます。
+Pi版のScout／Reviewerは `acceptanceRole: read-only` を指定しています。pi-subagentsの既定の受け入れレベルは `none` になり、Markdownの回答に `acceptance-report` JSONを要求しません。Worker／Designerは非同期・動的実行時に必須レビューが自動で付くのを避けるため、`acceptanceRole` を指定しません。
+
+`read-only` はツール権限を制限しません。Scout／Reviewerの非編集方針はプロンプトによる役割定義です。4つのAgentには独自のツール許可リスト・禁止リストを設定しておらず、Pi／OS／既存Extensionの権限設定はそのまま適用されます。
 
 ScoutのWeb調査には、pi-web-accessなどWebツールを提供するExtensionが別途必要です。pi-subagentsの仕様で、親に導入しただけのExtensionはバックグラウンドの子（初期値）にだけ読み込まれます。フォアグラウンドのScoutで使うには、Agent定義の `extensions` に明示する必要があります。
 
@@ -188,6 +190,12 @@ Findings:
 ```
 
 指摘がなければ `Findings: none` を返します。重要度はP0〜P3、行範囲は差分と重なる1始まりの範囲です。
+
+### 指摘の採否と再レビュー
+
+- Mainは `Verdict: incorrect` やP2／P3を一律の修正指示として扱いません。元の依頼・完了条件・実害・修正コスト・回帰リスクを照らし合わせ、P0／P1と、要件に直結し実害のあるP2を優先します。P3、極端なエッジケース、範囲外の変更や横断的な再設計は必要に応じて保留し、残事項と理由を報告します。
+- Workerに修正を頼むときはレビュー全文を渡さず、採用した指摘、対象外・保留項目、維持すべき挙動を明示します。
+- レビューを行う場合は通常1回で、小さな局所修正はMainの差分確認とテストで終了できます。再レビューは重大な挙動変更の確認やセキュリティ・データ整合性に関わる回帰の懸念など、明確な理由がある場合に対象を絞って行います。未解決の重大な指摘は完了報告で明示します。
 
 ## T3 Code版（Antigravity / Claude Code / Codex / OpenCode など）
 
