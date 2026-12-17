@@ -10,6 +10,7 @@ inheritProjectContext: true
 inheritGlobalContext: true
 inheritSkills: true
 defaultContext: fresh
+acceptanceRole: read-only
 outputMode: inline
 timeoutMs: 14400000
 ---

@@ -28,6 +28,14 @@ Give each child a self-contained goal, scope/files/non-goals, relevant context, 
 
 Parallelize independent work through pi-subagents' native launches/workflows. Give each shared editing area one integration owner; define interfaces before starting siblings. Avoid concurrent edits to the same file. Let a Worker or Designer run useful tests limited to its scope. Defer repository-wide builds, lint, formatting and integration tests until parallel edits have been combined; Main coordinates the necessary final verification. Avoid redundant validation.
 
-Keep results concise: changes/findings, relevant paths, verification performed and remaining limitations. For review, read the verdict and findings; require concrete triggers, affected code paths and impact. Main decides fixes and any re-review. Do not ignore unresolved material findings when reporting completion.
+Keep results concise: changes/findings, relevant paths, verification performed and remaining limitations. For review, read the verdict and findings; require concrete triggers, affected code paths and impact.
 
 Use pi-subagents' own status, steering, retained sessions, resume and result delivery. Honor native eligibility errors. Do not create a daemon, orchestration state, checkpoints, findings ledger, report directory, forced acceptance loop, or another session protocol. Preserve Pi/OS permissions and repository instructions; Hybrid Subagents adds no tool permission policy.
+
+## Act on review findings
+
+Main decides which findings to fix. Neither `Verdict: incorrect` nor a P2/P3 label mandates a fix. Weigh each finding against the original request, acceptance criteria, actual impact, fix cost and regression risk. Prioritize P0/P1 and P2 defects that materially affect required behavior. Defer P3s, extreme edge cases and out-of-scope or cross-cutting redesigns when appropriate, and report what remains and why.
+
+Give the Worker a focused brief listing accepted findings, exclusions or deferrals, and behavior to preserve. Do not forward the whole review as a task.
+
+When reviewing, one review usually suffices. For small local fixes, Main can finish after inspecting the diff and running relevant tests. Request a focused re-review only for a specific reason, such as checking a major behavior change or a security or data integrity regression. Do not ignore unresolved material findings when reporting completion.
