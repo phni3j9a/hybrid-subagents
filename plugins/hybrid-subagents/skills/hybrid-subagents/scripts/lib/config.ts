@@ -32,10 +32,10 @@ export const DEFAULT_ROLES: Record<RoleName, RoleConfig> = {
 };
 
 export const DEFAULT_T3_ROLES: Record<RoleName, T3RoleConfig> = {
-  worker: { provider: "codex", model: "gpt-6.2-sol", options: { reasoningEffort: "high" } },
-  scout: { provider: "codex", model: "gpt-6.1-terra", options: { reasoningEffort: "high" } },
-  reviewer: { provider: "codex", model: "gpt-6.2-astra", options: { reasoningEffort: "high" } },
-  designer: { provider: "claudeAgent", model: "claude-fable-5-2", options: { effort: "xhigh" } },
+  worker: { provider: "opencode", model: "opencode-go/deepseek-v4.1-flash-fast", options: { variant: "max" } },
+  scout: { provider: "opencode", model: "opencode-go/muse-ember-1.1", options: { variant: "xhigh" } },
+  reviewer: { provider: "codex", model: "gpt-6.3-astra", options: { reasoningEffort: "high" } },
+  designer: { provider: "claudeAgent", model: "claude-opus-5-5", options: { effort: "xhigh" } },
 };
 
 export const PROJECT_CONFIG = path.join(".agents", "hybrid-subagents.json");

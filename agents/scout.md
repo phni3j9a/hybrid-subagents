@@ -3,8 +3,8 @@ name: scout
 package: hybrid-subagents
 description: Read-only code exploration and root-cause investigation when relevant files or dependencies are unknown, log analysis, and web research.
 advertise: true
-model: openai-codex/gpt-6.1-terra:high
-thinking: high
+model: opencode-go/muse-ember-1.1:xhigh
+thinking: xhigh
 systemPromptMode: append
 inheritProjectContext: true
 inheritGlobalContext: true

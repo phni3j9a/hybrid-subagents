@@ -5,9 +5,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { getModels } from "@earendil-works/pi-ai/compat";
 import hybridSubagents from "../extensions/hybrid-subagents.ts";
-import { ROLES } from "../src/models.ts";
+import { defaultRoleModels } from "./helpers/models.ts";
 
 const fixture = mkdtempSync(path.join(tmpdir(), "hybrid-subagents-extension-"));
 const agentDir = path.join(fixture, "agent");
@@ -20,7 +19,7 @@ function harness() {
   const handlers = new Map<string, (...args: any[]) => any>();
   const commands = new Map<string, any>();
   const notifications: string[] = [];
-  const models = Object.values(ROLES).map(({ provider, id }) => getModels(provider).find((model) => model.id === id)!);
+  const models = defaultRoleModels();
   const pi = {
     on: (event: string, handler: (...args: any[]) => any) => { handlers.set(event, handler); return () => handlers.delete(event); },
     registerCommand: (name: string, config: unknown) => commands.set(name, config),
@@ -109,7 +108,7 @@ test("missing runtime and authentication produce actionable diagnostics without 
     assert.match(h.notifications.join("\n"), /bundled pi-subagents is not loaded/);
     assert.match(h.notifications.join("\n"), /authenticate anthropic/);
     await h.commands.get("hybrid-subagents").handler("", h.ctx);
-    assert.match(h.notifications.at(-1)!, /hybrid-subagents.worker: openai-codex\/gpt-6.2-sol:high/);
+    assert.match(h.notifications.at(-1)!, /hybrid-subagents.worker: opencode-go\/deepseek-v4\.1-flash-fast:max/);
   } finally { h.handlers.get("session_shutdown")?.(); }
 });
 
@@ -123,14 +122,14 @@ test("diagnostics read the saved backup fresh and report registry and authentica
     await h.commands.get("hybrid-subagents").handler("", h.ctx);
     assert.match(h.notifications.at(-1)!, /backup: unknown\/missing:high/);
     assert.match(h.notifications.at(-1)!, /backup missing unknown\/missing/);
-    save("openai-codex/gpt-6.2-astra:high");
+    save("openai-codex/gpt-6.3-astra:high");
     h.ctx.modelRegistry.getAvailable = () => [];
     await h.commands.get("hybrid-subagents").handler("", h.ctx);
-    assert.match(h.notifications.at(-1)!, /backup: openai-codex\/gpt-6.2-astra:high/);
+    assert.match(h.notifications.at(-1)!, /backup: openai-codex\/gpt-6\.3-astra:high/);
     assert.match(h.notifications.at(-1)!, /authenticate backup openai-codex/);
     const event = { systemPrompt: "Pi Main", systemPromptOptions: { selectedTools: ["subagent"], sections: {} as Record<string, string> } };
     await h.handlers.get("before_agent_start")!(event, h.ctx);
-    assert.match(event.systemPromptOptions.sections["hybrid-subagents"], /Configured backups:\n- hybrid-subagents\.worker: openai-codex\/gpt-6\.2-astra:high$/, "Main sees the saved backup without /reload");
+    assert.match(event.systemPromptOptions.sections["hybrid-subagents"], /Configured backups:\n- hybrid-subagents\.worker: openai-codex\/gpt-6\.3-astra:high$/, "Main sees the saved backup without /reload");
     writeFileSync(file, original);
     await h.handlers.get("before_agent_start")!(event, h.ctx);
     assert.doesNotMatch(event.systemPromptOptions.sections["hybrid-subagents"], /Configured backups:\n/);

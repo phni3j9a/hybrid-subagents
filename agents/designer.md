@@ -3,7 +3,7 @@ name: designer
 package: hybrid-subagents
 description: UI/UX decisions that need visual judgment, including design directions, mocks, visual specs, small visual-only changes and visual checks.
 advertise: true
-model: anthropic/claude-fable-5-2:xhigh
+model: anthropic/claude-opus-5-5:xhigh
 thinking: xhigh
 systemPromptMode: append
 inheritProjectContext: true

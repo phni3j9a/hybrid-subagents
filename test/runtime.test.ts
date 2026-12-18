@@ -7,6 +7,7 @@ import { after, test } from "node:test";
 import type { SessionManager } from "@earendil-works/pi-coding-agent";
 import { ROLES, modelSpec, type RoleName } from "../src/models.ts";
 import { saveSelection } from "../src/native-settings.ts";
+import { MODELS_JSON, OPENCODE_GO_MODELS, defaultRoleModels } from "./helpers/models.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const fixture = mkdtempSync(path.join(tmpdir(), "hybrid-subagents-runtime-"));
@@ -14,6 +15,8 @@ const agentDir = path.join(fixture, "agent");
 mkdirSync(agentDir);
 process.env.PI_CODING_AGENT_DIR = agentDir;
 process.env.PI_SUBAGENTS_TEMP_ROOT = path.join(fixture, "runs");
+process.env.PI_OFFLINE = "1";
+writeFileSync(path.join(agentDir, "models.json"), JSON.stringify(MODELS_JSON));
 writeFileSync(path.join(agentDir, "settings.json"), JSON.stringify({ packages: [root] }));
 
 const { resolveSubagentLaunchContract } = await import("pi-subagents/preflight");
@@ -22,7 +25,6 @@ const { registerRequiredChildExtensions } = await import("pi-subagents/required-
 const { createDefaultChildSessionFactory } = await import("../node_modules/pi-subagents/src/runs/shared/child-session.js");
 const { resolveEffectiveAcceptance, formatAcceptancePrompt, evaluateAcceptance } = await import("../node_modules/pi-subagents/src/runs/shared/acceptance.js");
 const { discoverAgents } = await import("../node_modules/pi-subagents/src/agents/agents.js");
-const { getModels } = await import("@earendil-works/pi-ai/compat");
 const { resolvePiLaunchToolPlan } = await import("../node_modules/pi-subagents/src/runs/shared/child-tool-plan.js");
 const sessionManagers = new Map<string, SessionManager>();
 const sessions = new Map<string, any>();
@@ -95,7 +97,7 @@ for (const name of Object.keys(ROLES) as RoleName[]) {
   test(`${name}: real native discovery and preflight retain model, thinking and permissions without a guard`, async () => {
     const result = await resolveSubagentLaunchContract({
       agent: name, cwd: fixture, parentSessionId: "hybrid-subagents-test", task: "Inspect the assignment.",
-      availableModels: Object.values(ROLES).map(({ provider, id }) => getModels(provider).find((model) => model.id === id)!),
+      availableModels: defaultRoleModels(),
     });
     assert.ok(result.ok, JSON.stringify(result));
     const contract = result.contract;
@@ -110,6 +112,8 @@ for (const name of Object.keys(ROLES) as RoleName[]) {
   test(`${name}: real child startup accepts the exact model/effort without calling a provider`, async () => {
     const child = await factory.create(launch(name, modelSpec(name)));
     assert.equal(child.modelId, `${ROLES[name].provider}/${ROLES[name].id}`);
+    const fixtureModel = OPENCODE_GO_MODELS.find((model) => model.provider === ROLES[name].provider && model.id === ROLES[name].id);
+    if (fixtureModel) assert.equal(child.contextWindow, fixtureModel.contextWindow, "resolved from the models.json fixture");
     await child.dispose();
   });
 }
@@ -182,9 +186,10 @@ test("native Fast coexists with another host required extension and applies prio
   const hostPath = path.join(fixture, "host.ts");
   writeFileSync(hostPath, 'export default function(pi) { pi.on("before_provider_request", (event) => ({ ...event.payload, host_probe: true })); }');
   const host = registerRequiredChildExtensions({ sessionId: "hybrid-subagents-fast-test", extensions: [{ id: "other.host", path: hostPath }] });
+  const selection = { provider: "openai-codex", id: "gpt-6.1-sol", thinking: "high" as const };
   try {
     for (const fast of [true, false]) {
-      await saveSelection(fixture, "hybrid-subagents.worker", ROLES["hybrid-subagents.worker"], "user", fast);
+      await saveSelection(fixture, "hybrid-subagents.worker", selection, "user", fast);
       const result = await resolveSubagentLaunchContract({ agent: "hybrid-subagents.worker", cwd: fixture, parentSessionId: "hybrid-subagents-fast-test" });
       assert.ok(result.ok, JSON.stringify(result));
       assert.deepEqual(result.contract.tools.requiredExtensionIds, ["other.host"]);
@@ -214,7 +219,7 @@ test("native Fast rejects openai and other unsupported providers", async () => {
 
 test("backup relaunch: per-run backup model needs fast:false when the role uses Fast", async () => {
   try {
-    await saveSelection(fixture, "hybrid-subagents.worker", ROLES["hybrid-subagents.worker"], "user", true);
+    await saveSelection(fixture, "hybrid-subagents.worker", { provider: "openai-codex", id: "gpt-6.1-sol", thinking: "high" }, "user", true);
     const backup = modelSpec("hybrid-subagents.designer");
     const rejected = await resolveSubagentLaunchContract({ agent: "hybrid-subagents.worker", cwd: fixture, model: backup });
     assert.equal(rejected.ok, false);
