@@ -252,7 +252,7 @@ test("backup cancels without writing at each step, rejects primary and saves pro
   }
   await backupCommand("", ui([undefined]).ctx);
   await backupCommand("worker", ui(["None — no backup", undefined]).ctx);
-  const same = ui(["opencode-go", "deepseek-v4.1-flash-fast", "max"]);
+  const same = ui(["opencode-go", "deepseek-v4.1-flash-fast", "high"]);
   await backupCommand("worker", same.ctx);
   assert.match(same.notifications[0].text, /must differ/);
   await backupCommand("worker", ui(["None — no backup", "User — all projects"]).ctx);

@@ -116,6 +116,28 @@ test("invalid t3 config sections and fields are rejected clearly", () => {
   assert.throws(() => loadT3Config(nested, env), /provider instance ID without spaces/);
 });
 
+test("T3 rejects OpenCode roles whose model lacks provider/model, including model-only overrides", () => {
+  write(userFile, { t3: { roles: { scout: { model: "gpt-6.1-sol" } } } });
+  const config = loadT3Config(nested, env);
+  assert.match(config.errors.join(" "), /t3\.scout\.model: OpenCode models use provider\/model form.*explicit provider/);
+  assert.throws(() => t3Prepare(nested, env, { role: "scout", task: "Check files." }), (error: HyError) =>
+    error.code === "config_invalid" && /provider\/model/.test(error.message));
+  const diagnosis = t3Doctor(nested, env);
+  assert.equal(diagnosis.ok, false);
+  assert.equal(diagnosis.checks.find((check) => check.name === "config")?.ok, false);
+
+  write(userFile, { t3: { roles: { scout: { provider: "opencode-custom", driverKind: "opencode", model: "gpt-6.1-sol" } } } });
+  assert.match(loadT3Config(nested, env).errors.join(" "), /provider\/model/);
+
+  write(userFile, { t3: { roles: { scout: { provider: "codex", model: "gpt-6.1-sol" } } } });
+  assert.deepEqual(loadT3Config(nested, env).errors, []);
+  assert.equal(t3Prepare(nested, env, { role: "scout", task: "Check files." }).target.providerInstanceId, "codex");
+
+  write(userFile, {});
+  assert.throws(() => t3ConfigSet(nested, env, "scout", { model: "gpt-6.1-sol", scope: "user" }), (error: HyError) =>
+    error.code === "config_invalid" && /explicit provider/.test(error.message));
+});
+
 test("T3 and herdr config sections coexist in the same file without clobbering each other", () => {
   write(userFile, { note: "preserve" });
   configSet(nested, env, "worker", { runtime: "claude", model: "claude-opus-5-5", effort: "max", scope: "user" });

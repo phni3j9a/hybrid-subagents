@@ -175,10 +175,14 @@ export function roleErrors(name: RoleName, role: RoleConfig): string[] {
 }
 
 export function t3RoleErrors(name: RoleName, role: T3RoleConfig): string[] {
-  return T3_FIELDS.flatMap((field) => {
+  const errors = T3_FIELDS.flatMap((field) => {
     const error = t3FieldErrors(field, role[field]);
     return error ? [`t3.${name}.${field} ${error}`] : [];
   });
+  if (!errors.length && (role.provider === "opencode" || role.driverKind === "opencode") && !role.model.includes("/")) {
+    errors.push(`t3.${name}.model: OpenCode models use provider/model form (for example opencode-go/muse-ember-1.1). A model-only override on the default opencode provider needs an explicit provider (for example provider "codex" for gpt-6.1-sol).`);
+  }
+  return errors;
 }
 
 export interface EffectiveConfig {

@@ -22,7 +22,7 @@ Choose which settings section to edit:
 1. Run `hybrid-subagents config show --backend t3` and call `orchestrator_capabilities` (once, unless you need `search` for omitted models). Present each role's effective `provider`, optional `driverKind`, `model`, `options`, and where each comes from (`default`, `user` or `project`).
 2. Ask which role to change, or whether to reset. Then confirm, in order:
    - **Provider**: choose a `providerInstanceId` from `orchestrator_capabilities` where `canRunChildTask: true` (for example `codex`, `claudeAgent`, `antigravity`, `opencode`, `pi` or a custom instance). Pass `--driver <driverKind>` only when `driverKind` differs from `providerInstanceId`.
-   - **Model**: offer models listed for that provider (or let the user type any catalog model ID).
+   - **Model**: offer models listed for that provider (or let the user type any catalog model ID). For `opencode` the model uses `provider/model` form (for example `opencode-go/muse-ember-1.1`); if the user overrides only the model while keeping the default OpenCode provider, also ask for an explicit provider (or driver).
    - **Options**: offer only the options that model exposes in `orchestrator_capabilities` (for example `reasoningEffort`/`serviceTier` for Codex, `effort`/`fastMode`/`ultracode` for Claude, `thought_level` for Antigravity, `thinking` for Pi, `variant` for OpenCode), or `{}` for the model's defaults.
    - **Scope**: `user` (all projects) or `project` (this repository; takes precedence).
 3. Save with:
@@ -39,7 +39,7 @@ Choose which settings section to edit:
 1. Run `hybrid-subagents config show`. Present each role's effective `runtime`, `model`, `effort`, `fast` and `args`, where each value comes from (`default`, `user` or `project`), and any `warnings`.
 2. Ask which role to change, or whether to reset. Then ask, in order:
    - Runtime: `claude`, `codex`, `copilot` or `opencode`. Each must be installed and logged in where the specialist runs.
-   - Model ID, passed unchanged to that CLI. For `opencode` it must be in `provider/model` form (for example `opencode-go/deepseek-v4.1-flash-fast`). Suggest the current value; the user may type any ID. It is checked only when a specialist starts.
+   - Model ID, passed unchanged to that CLI. For `opencode` it must be in `provider/model` form (for example `opencode-go/deepseek-v4.1-flash-fast`). Suggest the current value; the user may type any ID. It is checked only when a specialist starts; for `opencode`, start fails with `model_unavailable` unless `opencode models --standalone` lists it, so log in first with `opencode auth login`.
    - Reasoning effort: one of `efforts[<runtime>]` from `config show`, or `default` for the CLI's own default. For `opencode`, effort becomes the model variant (`#max` and so on).
    - Fast mode (`on`/`off`), only where `fastSupported[<runtime>]` is true; otherwise off. `opencode` and `copilot` have no Fast mode; `opencode` also starts with `--standalone --auto` (full access).
    - Scope: `user` (all projects) or `project` (this repository; takes precedence).

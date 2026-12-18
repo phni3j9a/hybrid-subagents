@@ -25,7 +25,7 @@ const dir = () => mainContext(env).dir;
 beforeEach(() => {
   rmSync(fixture, { recursive: true, force: true });
   herdr = new FakeHerdr(MAIN);
-  deps = { env, cwd: "/repo", herdr, wakeWatcher: () => undefined };
+  deps = { env, cwd: "/repo", herdr, wakeWatcher: () => undefined, exec: async () => ({ stdout: "opencode-go/deepseek-v4.1-flash-fast\nopencode-go/muse-ember-1.1\n" }) };
   stopped = [];
   watcher = new Watcher({ herdr, dir: dir(), debounceMs: 5, mainGraceMs: 10, recheckMs: 20, onStop: (reason) => stopped.push(reason) });
 });

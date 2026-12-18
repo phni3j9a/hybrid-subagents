@@ -118,6 +118,7 @@ test("runtime arguments start each CLI with its model, effort, full access and F
   assert.deepEqual(opencode.warnings, ["opencode has no Fast mode; starting without it."]);
   assert.deepEqual(JSON.parse(opencode.env.OPENCODE_CONFIG_CONTENT), {
     model: "opencode-go/deepseek-v4.1-flash-fast",
+    default_agent: "build",
     agents: { build: { model: "opencode-go/deepseek-v4.1-flash-fast#max" } },
   });
   const noEffort = runtimeArgs({ runtime: "opencode", model: "opencode-go/muse-ember-1.1", effort: null, fast: false, args: [] });
@@ -125,6 +126,7 @@ test("runtime arguments start each CLI with its model, effort, full access and F
   assert.deepEqual(noEffort.warnings, []);
   assert.deepEqual(JSON.parse(noEffort.env.OPENCODE_CONFIG_CONTENT), {
     model: "opencode-go/muse-ember-1.1",
+    default_agent: "build",
     agents: { build: { model: "opencode-go/muse-ember-1.1" } },
   });
 });

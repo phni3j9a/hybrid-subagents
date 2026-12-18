@@ -19,6 +19,7 @@ import { Watcher } from "../plugins/hybrid-subagents/skills/hybrid-subagents/scr
 
 const fixture = mkdtempSync(path.join(tmpdir(), "hybrid-subagents-plugin-hc-"));
 after(() => rmSync(fixture, { recursive: true, force: true }));
+const okExec = async () => ({ stdout: "opencode-go/deepseek-v4.1-flash-fast\nopencode-go/muse-ember-1.1\nopencode/big-pickle\n" });
 
 interface MockTerminal {
   address: string;
@@ -227,7 +228,7 @@ test("herdr-core client handles start, watcher completion, follow-up, close and 
     XDG_CONFIG_HOME: path.join(fixture, "config"),
   };
   const client = new HerdrCoreClient(env, { pollSec: 0.1 });
-  const deps: Deps = { env, cwd: "/repo", herdr: client, wakeWatcher: () => undefined };
+  const deps: Deps = { env, cwd: "/repo", herdr: client, wakeWatcher: () => undefined, exec: okExec };
   try {
     const diag = await doctor(deps);
     const paneCheck = diag.checks.find((c) => c.name === "herdr pane");
@@ -248,6 +249,7 @@ test("herdr-core client handles start, watcher completion, follow-up, close and 
       HYBRID_SUBAGENTS_MAIN: "t4",
       OPENCODE_CONFIG_CONTENT: JSON.stringify({
         model: "opencode-go/deepseek-v4.1-flash-fast",
+        default_agent: "build",
         agents: { build: { model: "opencode-go/deepseek-v4.1-flash-fast#max" } },
       }),
     });
@@ -338,7 +340,7 @@ test("wakeWatcher starts a detached watcher that connects to herdr-core via HC_T
     XDG_CONFIG_HOME: path.join(fixture, "config-detached"),
   };
   const client = new HerdrCoreClient(env, { pollSec: 0.1 });
-  const deps: Deps = { env, cwd: "/repo", herdr: client, wakeWatcher: () => undefined };
+  const deps: Deps = { env, cwd: "/repo", herdr: client, wakeWatcher: () => undefined, exec: okExec };
   try {
     await start(deps, { role: "scout", task: "Check files." });
     const dir = mainContext(env).dir;
@@ -378,12 +380,16 @@ test("isReadyScreen and isBusyScreen recognize Codex/Claude/Copilot/OpenCode pro
   assert.equal(isReadyScreen("claude", "❯ \n  esc to interrupt · ? for shortcuts"), false);
   assert.equal(isReadyScreen("copilot", "› Type a message\n  ? for shortcuts"), true);
 
-  const opencodeIdle = '┃  Ask anything… "Fix a TODO in the codebase"\n┃  Build auto · Muse Ember 1.1 OpenCode Go · xhigh\n/proj  shift+tab agents  ctrl+p commands';
-  const opencodeBusy = '┃  Build auto · Muse Ember 1.1 OpenCode Go · xhigh\n  esc interrupt';
-  assert.equal(isReadyScreen("opencode", opencodeIdle), true);
+  const opencodeHomeIdle = '┃  Ask anything… "Fix a TODO in the codebase"\n┃  Build auto · Muse Ember 1.1 OpenCode Go · xhigh\n/proj  shift+tab agents  ctrl+p commands';
+  // Session view after a turn: no "Ask anything" placeholder, only the footer hints.
+  const opencodeSessionIdle = '     Build · M1 · 44ms\n\n  ┃\n  ┃\n  ┃  Build auto · M1 Fake\n  /tmp/proj   shift+tab agents  ctrl+p commands';
+  const opencodeBusy = '  ┃  hello busy\n  ┃  Build auto · M1 Fake\n  ⬝⬝⬝⬝⬝■■■ esc interrupt   shift+tab agents  ctrl+p commands';
+  assert.equal(isReadyScreen("opencode", opencodeHomeIdle), true);
+  assert.equal(isReadyScreen("opencode", opencodeSessionIdle), true);
   assert.equal(isBusyScreen("opencode", opencodeBusy), true);
   assert.equal(isReadyScreen("opencode", opencodeBusy), false);
-  assert.equal(dialogStep("opencode", opencodeIdle), undefined);
+  assert.equal(dialogStep("opencode", opencodeHomeIdle), undefined);
+  assert.equal(dialogStep("opencode", opencodeSessionIdle), undefined);
 });
 
 test("herdr-core handles non-OSC-7501 CLIs (e.g. Codex) from startup prompt through completion notice and follow-up", async () => {
@@ -405,7 +411,7 @@ test("herdr-core handles non-OSC-7501 CLIs (e.g. Codex) from startup prompt thro
     XDG_CONFIG_HOME: path.join(fixture, "config-unreported"),
   };
   const client = new HerdrCoreClient(env, { pollSec: 0.05 });
-  const deps: Deps = { env, cwd: "/repo", herdr: client, wakeWatcher: () => undefined };
+  const deps: Deps = { env, cwd: "/repo", herdr: client, wakeWatcher: () => undefined, exec: okExec };
   try {
     const started = await start(deps, { role: "reviewer", task: "Review the patch." });
     assert.equal(started.name, "reviewer-1");
@@ -453,7 +459,7 @@ test("herdr-core detects an unreported opencode TUI from its Ask anything screen
     XDG_CONFIG_HOME: path.join(fixture, "config-opencode"),
   };
   const client = new HerdrCoreClient(env, { pollSec: 0.05 });
-  const deps: Deps = { env, cwd: "/repo", herdr: client, wakeWatcher: () => undefined };
+  const deps: Deps = { env, cwd: "/repo", herdr: client, wakeWatcher: () => undefined, exec: okExec };
   try {
     const started = await start(deps, { role: "scout", task: "Check files." });
     assert.equal(started.runtime, "opencode");

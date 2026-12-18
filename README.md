@@ -227,7 +227,7 @@ Findings:
 | reviewer | `review` | `codex` | `gpt-6.3-astra` | `{"reasoningEffort":"high"}` |
 | designer | `design` | `claudeAgent` | `claude-opus-5-5` | `{"effort":"xhigh"}` |
 
-`provider` には T3 Code の `orchestrator_capabilities` で `canRunChildTask: true` となる任意の `providerInstanceId`（`codex`, `claudeAgent`, `antigravity`, `opencode`, `pi` やカスタムインスタンス）を割り当てられます。OpenCode の `model` は `provider/model` 形式で指定し、推論強度は `options.variant` に渡します。
+`provider` には T3 Code の `orchestrator_capabilities` で `canRunChildTask: true` となる任意の `providerInstanceId`（`codex`, `claudeAgent`, `antigravity`, `opencode`, `pi` やカスタムインスタンス）を割り当てられます。OpenCode の `model` は `provider/model` 形式で指定し、推論強度は `options.variant` に渡します。`provider` または `driver` が `opencode` の役割で `model` だけを上書きする場合は、`provider`（または `driver`）も明示してください（例: `provider: "codex"` と `model: "gpt-6.1-sol"`）。`provider/model` 形式でないモデルは設定エラーになります。
 
 ### 普段の使い方（T3 Code）
 
@@ -272,7 +272,7 @@ node <skill-dir>/scripts/hybrid-subagents.ts doctor --backend t3
 
 - **herdr 0.9.5以上**（TUI 版のペイン内、`HERDR_ENV=1`）または **herdr-core (`hc`)**（`HC_TERMINAL_ID` / `HC_TERMINAL_SOCKET`）。環境変数から自動判別します。
 - Node.js 22.19以上。ヘルパーはTypeScriptのままビルドせずに実行します。
-- 役割に割り当てたCLI（`claude`／`codex`／`copilot`／`opencode`）がPATH上にあり、ログイン済みであること。`opencode` は `provider/model` 形式のモデルID（例 `opencode-go/deepseek-v4.1-flash-fast`）を使います。
+- 役割に割り当てたCLI（`claude`／`codex`／`copilot`／`opencode`）がPATH上にあり、ログイン済みであること。`opencode` は `provider/model` 形式のモデルID（例 `opencode-go/deepseek-v4.1-flash-fast`）を使います。起動前（ペイン分割前）に `opencode models --standalone` でモデルが利用可能か確認し、一覧になければ `model_unavailable` で停止します。
 - 推奨（herdr TUI版）: `herdr integration install claude`（`codex`、`copilot`、`opencode` も同様）。herdr再起動後のセッション復帰に使われます。
 
 ### インストール
@@ -331,7 +331,9 @@ herdrのペインでMainを起動し、普段どおり依頼します。Mainは�
 - `runtime` は `claude`、`codex`、`copilot`、`opencode` のいずれかです。
 - `effort` を `null` にすると、CLIの既定値を使います。有効な値はCLIごとに検証し、モデルが対応しているかは起動時にCLIが確認します。
 - `opencode` の `model` は `provider/model` 形式が必須です（例 `opencode-go/deepseek-v4.1-flash-fast`）。`effort` はOpenCodeのvariantとして渡されます（例 `effort: "max"` → `opencode-go/deepseek-v4.1-flash-fast#max`）。
-- `opencode` はTUIに `--model` / `--variant` が無いため、`--standalone --auto` で起動し、`OPENCODE_CONFIG_CONTENT` の `model` と `agents.build.model` でモデルとvariantを指定します。`--auto` は明示deny以外を自動承認します（フルアクセス）。
+- `opencode` はTUIに `--model` / `--variant` が無いため、`--standalone --auto` で起動し、`OPENCODE_CONFIG_CONTENT` の `model`、`default_agent: "build"`、`agents.build.model` でモデル・起動エージェント・variantを指定します。`default_agent` を固定しないとユーザー／プロジェクト設定の既定エージェント（例 `plan`）が使われ、`agents.build.model` のvariantが効きません。`--auto` は明示deny以外を自動承認します（フルアクセス）。
+- OpenCodeがstateの `model.json` に保存したモデル別variant（TUIで選択したもの）は、`agents.build.model` のvariantより優先されます（例: 保存値 `high` が `#max` より優先）。
+- `opencode` を起動するときは、ペインを分ける前に同じ環境で `opencode models --standalone` を実行し、設定した `provider/model` が一覧に無ければ `model_unavailable` で停止します（`opencode` のTUIは未ログインのモデルを指定されても黙って別モデルへフォールバックするため）。`opencode auth login` でプロバイダーにログインするか、`hybrid-subagents-models` Skillでモデルを変更してください。
 - Fastは `claude`（`--settings {"fastMode":true}`）と `codex`（`service_tier="fast"`）だけで有効です。`copilot` と `opencode` はFast非対応で、指定時は警告してFastなしで起動します。
 - `args` はCLIに追加で渡す引数です。
 - 変更は、次に起動する専門Agentから反映されます。

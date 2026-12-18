@@ -21,7 +21,14 @@ import {
 import { HyError, hasControlChars, oneLine, sleep, writeFileAtomic } from "./util.ts";
 
 export const START_TIMEOUT_MS = 90_000;
+const MODELS_CHECK_TIMEOUT_MS = 15_000;
 const ENTRY = fileURLToPath(new URL("../hybrid-subagents.ts", import.meta.url));
+
+export type CommandExec = (
+  command: string,
+  args: string[],
+  options: { cwd: string; env: NodeJS.ProcessEnv; timeout: number },
+) => Promise<{ stdout: string; stderr?: string }>;
 
 export interface Deps {
   env: NodeJS.ProcessEnv;
@@ -29,6 +36,8 @@ export interface Deps {
   herdr: Herdr;
   /** Starts the watcher, or tells a running one to reload. */
   wakeWatcher: (dir: string) => void;
+  /** Runs read-only CLI checks; injectable so tests stay offline. */
+  exec?: CommandExec;
 }
 
 export interface MainContext { backend: HerdrBackend; mainPane: string; socketPath: string; dir: string }
@@ -77,6 +86,40 @@ async function passStartupDialogs(herdr: Herdr, pane: string, runtime: RoleConfi
   return { ok: false, screen };
 }
 
+const defaultExec: CommandExec = (command, args, options) => new Promise((resolve, reject) => {
+  execFile(command, args, { cwd: options.cwd, env: options.env, timeout: options.timeout, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
+    if (error) {
+      const detail = oneLine(String(stderr ?? "").trim() || (error.killed ? `timed out after ${options.timeout}ms` : error.message), 400);
+      reject(new Error(detail || "command failed"));
+      return;
+    }
+    resolve({ stdout, stderr });
+  });
+});
+
+/**
+ * opencode's TUI silently falls back to another model when the configured one is not
+ * available (for example OpenCode Go is not logged in), so check the model list first.
+ * `opencode models` has no provider filter; --standalone makes it read the child's
+ * OPENCODE_CONFIG_CONTENT instead of the shared background service's config.
+ */
+async function checkOpencodeModel(deps: Deps, role: RoleName, roleConfig: RoleConfig, env: NodeJS.ProcessEnv, cwd: string): Promise<void> {
+  let stdout: string;
+  try {
+    const result = await (deps.exec ?? defaultExec)("opencode", ["models", "--standalone"], { cwd, env, timeout: MODELS_CHECK_TIMEOUT_MS });
+    stdout = result.stdout;
+  } catch (error) {
+    const detail = oneLine(error instanceof Error ? error.message : String(error), 400) || "unknown error";
+    throw new HyError("model_check_failed",
+      `Could not check opencode models for ${role}: ${detail}. Run "opencode models --standalone" to see the error, log in with "opencode auth login", or change the model with the hybrid-subagents-models skill.`);
+  }
+  const available = new Set(stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean));
+  if (!available.has(roleConfig.model)) {
+    throw new HyError("model_unavailable",
+      `${role} model "${roleConfig.model}" is not available in opencode. Log in to its provider with "opencode auth login" or change the model with the hybrid-subagents-models skill.`);
+  }
+}
+
 export interface StartOptions { role: string; task: string; name?: string; cwd?: string }
 
 export async function start(deps: Deps, options: StartOptions) {
@@ -91,6 +134,7 @@ export async function start(deps: Deps, options: StartOptions) {
   if (invalid.length) throw new HyError("config_invalid", `${invalid.join(" ")} Fix it with the hybrid-subagents-models skill.`);
   const ctx = mainContext(env);
   const { args, env: runtimeEnv, warnings } = runtimeArgs(roleConfig, ctx.backend);
+  if (roleConfig.runtime === "opencode") await checkOpencodeModel(deps, role, roleConfig, { ...env, ...runtimeEnv }, cwd);
 
   // Reserve the name and pane under the lock; the slow agent start runs outside it.
   const record = await withLock(ctx.dir, async () => {

@@ -49,12 +49,14 @@ export function runtimeArgs(role: RoleConfig, backend: HerdrBackend = "herdr"):
     case "opencode": {
       // The opencode TUI has no --model/--variant flags. --standalone uses a private server so
       // OPENCODE_CONFIG_CONTENT is read instead of the shared background service's config.
-      // The root model does not retain a variant; agents.build.model does.
+      // The root model does not retain a variant; agents.build.model does. Pin the launch
+      // agent to build so a user/project default_agent cannot bypass agents.build.model.
       const modelRef = effort ? `${role.model}#${effort}` : role.model;
       args = ["--standalone", "--auto"];
       env = {
         OPENCODE_CONFIG_CONTENT: JSON.stringify({
           model: role.model,
+          default_agent: "build",
           agents: { build: { model: modelRef } },
         }),
       };
