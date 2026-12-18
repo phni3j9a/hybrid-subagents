@@ -90,7 +90,7 @@ export async function start(deps: Deps, options: StartOptions) {
   const invalid = roleErrors(role, roleConfig);
   if (invalid.length) throw new HyError("config_invalid", `${invalid.join(" ")} Fix it with the hybrid-subagents-models skill.`);
   const ctx = mainContext(env);
-  const { args, warnings } = runtimeArgs(roleConfig, ctx.backend);
+  const { args, env: runtimeEnv, warnings } = runtimeArgs(roleConfig, ctx.backend);
 
   // Reserve the name and pane under the lock; the slow agent start runs outside it.
   const record = await withLock(ctx.dir, async () => {
@@ -99,7 +99,7 @@ export async function start(deps: Deps, options: StartOptions) {
     const taken = new Set([...existing.map((child) => child.name), ...(await herdr.agentList()).flatMap((agent) => agent.name ? [agent.name] : [])]);
     if (options.name && taken.has(options.name)) throw new HyError("name_taken", `An agent named ${options.name} already exists.`);
     const name = options.name ?? allocateName(role, taken);
-    const childEnv = { HYBRID_SUBAGENTS_ROLE: role, HYBRID_SUBAGENTS_MAIN: ctx.mainPane };
+    const childEnv = { ...runtimeEnv, HYBRID_SUBAGENTS_ROLE: role, HYBRID_SUBAGENTS_MAIN: ctx.mainPane };
     const pane = ctx.backend === "herdr-core"
       ? await herdr.paneSplit(ctx.mainPane, { direction: "right", cwd, env: childEnv, name, command: [roleConfig.runtime, ...args] })
       : await (async () => {
@@ -291,7 +291,7 @@ export function configSet(cwd: string, env: NodeJS.ProcessEnv, name: string, opt
   const scope = parseScope(options.scope);
   const role: RoleConfig = { ...loadConfig(cwd, env).roles[name] };
   if (options.runtime !== undefined) {
-    if (!isRuntime(options.runtime)) throw new HyError("usage", "--runtime must be claude, codex or copilot.");
+    if (!isRuntime(options.runtime)) throw new HyError("usage", "--runtime must be claude, codex, copilot or opencode.");
     role.runtime = options.runtime;
   }
   if (options.model !== undefined) role.model = options.model;

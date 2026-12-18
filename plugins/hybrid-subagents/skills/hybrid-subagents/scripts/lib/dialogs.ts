@@ -67,12 +67,16 @@ const READY_SCREENS: Record<Runtime, RegExp[]> = {
   codex: [/^\s*›\s/m, /(?:\?\s*for\s+shortcuts|Context\s+\d+%\s+left|Ask\s+Codex)/i],
   claude: [/^\s*❯/m, /(?:\?\s*for\s+shortcuts|bypass\s+permissions)/i],
   copilot: [/^\s*[❯›>]\s/m, /(?:\?\s*for\s+shortcuts|shift\+tab|copilot)/i],
+  opencode: [/Ask anything/i],
 };
 
 const BUSY_SCREENS: Record<Runtime, RegExp> = {
   codex: /esc\s+to\s+interrupt|\bWorking\s*\(/i,
   claude: /esc\s+to\s+interrupt|ctrl\+c\s+to\s+interrupt/i,
   copilot: /esc\s+to\s+interrupt|ctrl\+c\s+to\s+cancel/i,
+  // opencode 2.5.1 renders "esc interrupt" (then "esc again to interrupt") in the prompt footer
+  // while a turn is running; from the TUI bundle strings, not a live busy-screen capture.
+  opencode: /esc\s+(?:again\s+to\s+)?interrupt/i,
 };
 
 /** Best-effort check for CLIs that do not emit OSC 7501 status at startup/idle. */

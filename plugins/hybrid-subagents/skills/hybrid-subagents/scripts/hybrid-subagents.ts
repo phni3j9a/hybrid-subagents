@@ -24,7 +24,7 @@ const USAGE = `Usage: node hybrid-subagents.ts <command>
   list
   doctor [--backend <herdr|t3>] [--cwd <dir>]
   config show [--backend <herdr|t3>] [--cwd <dir>]
-  config set <role> [--backend herdr] [--runtime <claude|codex|copilot>] [--model <id>]
+  config set <role> [--backend herdr] [--runtime <claude|codex|copilot|opencode>] [--model <id>]
                     [--effort <level|default>] [--fast <on|off>] [--args '<JSON array>']
                     --scope <user|project> [--cwd <dir>]
   config set <role> --backend t3 [--provider <id>] [--driver <kind|default>] [--model <id>]

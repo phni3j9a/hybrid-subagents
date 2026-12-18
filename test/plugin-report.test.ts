@@ -48,6 +48,7 @@ test("recognized startup dialogs are accepted one key at a time; unknown screens
   assert.deepEqual(dialogStep("copilot", COPILOT_TRUST), { id: "copilot-trust-folder", keys: ["down"] });
   assert.equal(dialogStep("claude", "Which database should I use?\n❯ 1. Postgres\n  2. SQLite"), undefined);
   assert.equal(dialogStep("codex", CLAUDE_TRUST), undefined, "dialogs are matched per runtime");
+  assert.equal(dialogStep("opencode", "Ask anything…"), undefined, "no startup dialog is known for opencode");
 });
 
 test("notices are one line, list running specialists and are marked as not from the user", () => {

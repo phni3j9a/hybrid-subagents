@@ -9,7 +9,7 @@ import {
   type Deps,
 } from "../plugins/hybrid-subagents/skills/hybrid-subagents/scripts/lib/commands.ts";
 import { DEFAULT_ROLES } from "../plugins/hybrid-subagents/skills/hybrid-subagents/scripts/lib/config.ts";
-import { isBusyScreen, isReadyScreen } from "../plugins/hybrid-subagents/skills/hybrid-subagents/scripts/lib/dialogs.ts";
+import { dialogStep, isBusyScreen, isReadyScreen } from "../plugins/hybrid-subagents/skills/hybrid-subagents/scripts/lib/dialogs.ts";
 import type { HerdrEvent } from "../plugins/hybrid-subagents/skills/hybrid-subagents/scripts/lib/herdr.ts";
 import { detectBackend, HerdrCoreClient, resolveExecutable } from "../plugins/hybrid-subagents/skills/hybrid-subagents/scripts/lib/herdr-core.ts";
 import { runtimeArgs } from "../plugins/hybrid-subagents/skills/hybrid-subagents/scripts/lib/runtimes.ts";
@@ -190,14 +190,19 @@ test("detectBackend and mainContext auto-detect herdr TUI vs herdr-core from env
 });
 
 test("runtimeArgs prepends --no-daemon for Codex under herdr-core without duplicating it", () => {
-  const tui = runtimeArgs(DEFAULT_ROLES.worker, "herdr");
+  const codex = DEFAULT_ROLES.reviewer;
+  const tui = runtimeArgs(codex, "herdr");
   assert.equal(tui.args.includes("--no-daemon"), false);
-  const core = runtimeArgs(DEFAULT_ROLES.worker, "herdr-core");
+  const core = runtimeArgs(codex, "herdr-core");
   assert.equal(core.args[0], "--no-daemon");
-  const already = runtimeArgs({ ...DEFAULT_ROLES.worker, args: ["--no-daemon"] }, "herdr-core");
+  const already = runtimeArgs({ ...codex, args: ["--no-daemon"] }, "herdr-core");
   assert.equal(already.args.filter((arg) => arg === "--no-daemon").length, 1);
   const claude = runtimeArgs(DEFAULT_ROLES.designer, "herdr-core");
   assert.equal(claude.args.includes("--no-daemon"), false);
+  const opencode = runtimeArgs(DEFAULT_ROLES.worker, "herdr-core");
+  assert.deepEqual(opencode.args, ["--standalone", "--auto"]);
+  assert.equal(opencode.args.includes("--no-daemon"), false);
+  assert.match(opencode.env.OPENCODE_CONFIG_CONTENT, /opencode-go\/deepseek-v4\.1-flash-fast#max/);
 });
 
 test("resolveExecutable resolves bare CLI names from caller PATH so headless herdr-core can spawn them", () => {
@@ -238,16 +243,22 @@ test("herdr-core client handles start, watcher completion, follow-up, close and 
     const runCall = mock.calls.find((c) => c.method === "terminal.run")!;
     assert.equal(runCall.params.parent, "t4");
     assert.equal(runCall.params.no_notify, true);
-    assert.deepEqual(runCall.params.env, { HYBRID_SUBAGENTS_ROLE: "worker", HYBRID_SUBAGENTS_MAIN: "t4" });
-    assert.equal(runCall.params.argv[0], "codex");
-    assert.equal(runCall.params.argv[1], "--no-daemon");
+    assert.deepEqual(runCall.params.env, {
+      HYBRID_SUBAGENTS_ROLE: "worker",
+      HYBRID_SUBAGENTS_MAIN: "t4",
+      OPENCODE_CONFIG_CONTENT: JSON.stringify({
+        model: "opencode-go/deepseek-v4.1-flash-fast",
+        agents: { build: { model: "opencode-go/deepseek-v4.1-flash-fast#max" } },
+      }),
+    });
+    assert.deepEqual(runCall.params.argv, ["opencode", "--standalone", "--auto"]);
     assert.equal(mock.calls.some((c) => c.method.startsWith("layout.")), false, "layout APIs are never called");
 
     const watcher = new Watcher({ herdr: client, dir: mainContext(env).dir, debounceMs: 5, mainGraceMs: 10, recheckMs: 20 });
     await watcher.start();
-    mock.setStatus("t5", "working", "codex");
+    mock.setStatus("t5", "working", "opencode");
     writeFileSync(started.report, "# Implemented\n");
-    mock.setStatus("t5", "idle", "codex");
+    mock.setStatus("t5", "idle", "opencode");
     for (let i = 0; i < 4; i++) { await new Promise((r) => setTimeout(r, 30)); await watcher.queue; }
     const mainNotices = mock.sends.filter((s) => s.terminal === "t4").map((s) => s.text);
     assert.equal(mainNotices.length, 1);
@@ -354,7 +365,7 @@ test("wakeWatcher starts a detached watcher that connects to herdr-core via HC_T
   }
 });
 
-test("isReadyScreen and isBusyScreen recognize Codex/Claude/Copilot prompts without confusing dialogs", () => {
+test("isReadyScreen and isBusyScreen recognize Codex/Claude/Copilot/OpenCode prompts without confusing dialogs", () => {
   const codexIdle = "› Ask Codex to do anything\n  Context 100% left · GPT-6.1 Terra high · main\n  ? for shortcuts";
   const codexBusy = "› Ask Codex to do anything\n  Working (3s · esc to interrupt)\n  ? for shortcuts";
   const codexTrust = "Do you trust the contents of this directory?\n› 1. Yes, continue\n  ? for shortcuts";
@@ -366,6 +377,13 @@ test("isReadyScreen and isBusyScreen recognize Codex/Claude/Copilot prompts with
   assert.equal(isReadyScreen("claude", "❯ \n  bypass permissions on · ? for shortcuts"), true);
   assert.equal(isReadyScreen("claude", "❯ \n  esc to interrupt · ? for shortcuts"), false);
   assert.equal(isReadyScreen("copilot", "› Type a message\n  ? for shortcuts"), true);
+
+  const opencodeIdle = '┃  Ask anything… "Fix a TODO in the codebase"\n┃  Build auto · Muse Ember 1.1 OpenCode Go · xhigh\n/proj  shift+tab agents  ctrl+p commands';
+  const opencodeBusy = '┃  Build auto · Muse Ember 1.1 OpenCode Go · xhigh\n  esc interrupt';
+  assert.equal(isReadyScreen("opencode", opencodeIdle), true);
+  assert.equal(isBusyScreen("opencode", opencodeBusy), true);
+  assert.equal(isReadyScreen("opencode", opencodeBusy), false);
+  assert.equal(dialogStep("opencode", opencodeIdle), undefined);
 });
 
 test("herdr-core handles non-OSC-7501 CLIs (e.g. Codex) from startup prompt through completion notice and follow-up", async () => {
@@ -389,12 +407,12 @@ test("herdr-core handles non-OSC-7501 CLIs (e.g. Codex) from startup prompt thro
   const client = new HerdrCoreClient(env, { pollSec: 0.05 });
   const deps: Deps = { env, cwd: "/repo", herdr: client, wakeWatcher: () => undefined };
   try {
-    const started = await start(deps, { role: "scout", task: "Inspect herdr-core.ts." });
-    assert.equal(started.name, "scout-1");
+    const started = await start(deps, { role: "reviewer", task: "Review the patch." });
+    assert.equal(started.name, "reviewer-1");
     const term = mock.terminals.get(started.pane)!;
     // Simulate Codex working (busy screen), so follow-up send is rejected as busy.
     term.screen = codexBusy;
-    await assert.rejects(send(deps, "scout-1", "More"), (e: HyError) => e.code === "busy");
+    await assert.rejects(send(deps, "reviewer-1", "More"), (e: HyError) => e.code === "busy");
 
     const watcher = new Watcher({ herdr: client, dir: mainContext(env).dir, debounceMs: 5, mainGraceMs: 10, recheckMs: 20, unreportedPollMs: 15 });
     await watcher.start();
@@ -407,19 +425,46 @@ test("herdr-core handles non-OSC-7501 CLIs (e.g. Codex) from startup prompt thro
     for (let i = 0; i < 6; i++) { await new Promise((r) => setTimeout(r, 25)); await watcher.queue; }
     const notices = mock.sends.filter((s) => s.terminal === "t4").map((s) => s.text);
     assert.equal(notices.length, 1);
-    assert.match(notices[0], /scout-1 completed/);
+    assert.match(notices[0], /reviewer-1 completed/);
 
     // Follow-up send succeeds once Codex is back on its idle prompt.
-    const followUp = await send(deps, "scout-1", "One more check.");
+    const followUp = await send(deps, "reviewer-1", "One more check.");
     assert.equal(followUp.turn, 2);
     watcher.stop("done");
 
     // Failed paneClose preserves the child record instead of orphaning it.
     await mock.close();
-    await assert.rejects(close(deps, { name: "scout-1" }));
-    assert.ok(readChild(mainContext(env).dir, "scout-1"), "child record preserved when close fails");
+    await assert.rejects(close(deps, { name: "reviewer-1" }));
+    assert.ok(readChild(mainContext(env).dir, "reviewer-1"), "child record preserved when close fails");
   } finally {
     await mock.close().catch(() => undefined);
   }
 });
+test("herdr-core detects an unreported opencode TUI from its Ask anything screen", async () => {
+  const socketPath = path.join(fixture, "core-opencode.sock");
+  const mock = createMockHerdrCore(socketPath);
+  await mock.listen();
+  const opencodeIdle = '┃  Ask anything… "Fix a TODO in the codebase"\n┃  Build auto · DeepSeek V4.1 Flash 1214 Fast OpenCode Go · max\n/proj  shift+tab agents  ctrl+p commands';
+  mock.setOnRun((term) => { term.reported = false; term.status = null; term.screen = opencodeIdle; });
+  const env = {
+    HC_TERMINAL_ID: "t4",
+    HC_TERMINAL_SOCKET: socketPath,
+    XDG_STATE_HOME: path.join(fixture, "state-opencode"),
+    XDG_CONFIG_HOME: path.join(fixture, "config-opencode"),
+  };
+  const client = new HerdrCoreClient(env, { pollSec: 0.05 });
+  const deps: Deps = { env, cwd: "/repo", herdr: client, wakeWatcher: () => undefined };
+  try {
+    const started = await start(deps, { role: "scout", task: "Check files." });
+    assert.equal(started.runtime, "opencode");
+    const term = mock.terminals.get(started.pane)!;
+    assert.deepEqual(term.argv, ["opencode", "--standalone", "--auto"]);
+    assert.match(term.env.OPENCODE_CONFIG_CONTENT, /opencode-go\/muse-ember-1\.1#xhigh/);
+    term.screen = "┃  Build auto · Muse Ember 1.1 OpenCode Go · xhigh\n  esc interrupt";
+    await assert.rejects(send(deps, "scout-1", "More"), (e: HyError) => e.code === "busy");
+  } finally {
+    await mock.close();
+  }
+});
+
 
