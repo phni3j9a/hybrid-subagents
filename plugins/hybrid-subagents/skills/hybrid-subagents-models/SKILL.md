@@ -38,10 +38,10 @@ Choose which settings section to edit:
 
 1. Run `hybrid-subagents config show`. Present each role's effective `runtime`, `model`, `effort`, `fast` and `args`, where each value comes from (`default`, `user` or `project`), and any `warnings`.
 2. Ask which role to change, or whether to reset. Then ask, in order:
-   - Runtime: `claude`, `codex` or `copilot`. Each must be installed and logged in where the specialist runs.
-   - Model ID, passed unchanged to that CLI. Suggest the current value; the user may type any ID. It is checked only when a specialist starts.
-   - Reasoning effort: one of `efforts[<runtime>]` from `config show`, or `default` for the CLI's own default.
-   - Fast mode (`on`/`off`), only where `fastSupported[<runtime>]` is true; otherwise off.
+   - Runtime: `claude`, `codex`, `copilot` or `opencode`. Each must be installed and logged in where the specialist runs.
+   - Model ID, passed unchanged to that CLI. For `opencode` it must be in `provider/model` form (for example `opencode-go/deepseek-v4.1-flash-fast`). Suggest the current value; the user may type any ID. It is checked only when a specialist starts.
+   - Reasoning effort: one of `efforts[<runtime>]` from `config show`, or `default` for the CLI's own default. For `opencode`, effort becomes the model variant (`#max` and so on).
+   - Fast mode (`on`/`off`), only where `fastSupported[<runtime>]` is true; otherwise off. `opencode` and `copilot` have no Fast mode; `opencode` also starts with `--standalone --auto` (full access).
    - Scope: `user` (all projects) or `project` (this repository; takes precedence).
 3. Save with:
 
