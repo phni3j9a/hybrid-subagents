@@ -50,8 +50,10 @@ function run(args: string[], options: { env?: NodeJS.ProcessEnv; input?: string;
 test("T3 defaults mirror the four role models and provider-native options", () => {
   const config = loadT3Config(nested, env);
   assert.deepEqual(config.roles, DEFAULT_T3_ROLES);
-  assert.deepEqual(config.roles.worker, { provider: "codex", model: "gpt-6.2-sol", options: { reasoningEffort: "high" } });
-  assert.deepEqual(config.roles.designer, { provider: "claudeAgent", model: "claude-fable-5-2", options: { effort: "xhigh" } });
+  assert.deepEqual(config.roles.worker, { provider: "opencode", model: "opencode-go/deepseek-v4.1-flash-fast", options: { variant: "max" } });
+  assert.deepEqual(config.roles.scout, { provider: "opencode", model: "opencode-go/muse-ember-1.1", options: { variant: "xhigh" } });
+  assert.deepEqual(config.roles.reviewer, { provider: "codex", model: "gpt-6.3-astra", options: { reasoningEffort: "high" } });
+  assert.deepEqual(config.roles.designer, { provider: "claudeAgent", model: "claude-opus-5-5", options: { effort: "xhigh" } });
   assert.equal(config.sources.worker.provider, "default");
   assert.deepEqual(config.errors, []);
 });
@@ -61,7 +63,7 @@ test("T3 config merges project over user and clears incompatible options on prov
     t3: {
       roles: {
         worker: { provider: "antigravity", driverKind: "antigravity", model: "gemini-4-neon", options: { thought_level: "xhigh" } },
-        scout: { model: "gpt-6.1-sol" },
+        scout: { provider: "codex", model: "gpt-6.1-sol" },
       },
     },
   });
@@ -114,6 +116,28 @@ test("invalid t3 config sections and fields are rejected clearly", () => {
   assert.throws(() => loadT3Config(nested, env), /provider instance ID without spaces/);
 });
 
+test("T3 rejects OpenCode roles whose model lacks provider/model, including model-only overrides", () => {
+  write(userFile, { t3: { roles: { scout: { model: "gpt-6.1-sol" } } } });
+  const config = loadT3Config(nested, env);
+  assert.match(config.errors.join(" "), /t3\.scout\.model: OpenCode models use provider\/model form.*explicit provider/);
+  assert.throws(() => t3Prepare(nested, env, { role: "scout", task: "Check files." }), (error: HyError) =>
+    error.code === "config_invalid" && /provider\/model/.test(error.message));
+  const diagnosis = t3Doctor(nested, env);
+  assert.equal(diagnosis.ok, false);
+  assert.equal(diagnosis.checks.find((check) => check.name === "config")?.ok, false);
+
+  write(userFile, { t3: { roles: { scout: { provider: "opencode-custom", driverKind: "opencode", model: "gpt-6.1-sol" } } } });
+  assert.match(loadT3Config(nested, env).errors.join(" "), /provider\/model/);
+
+  write(userFile, { t3: { roles: { scout: { provider: "codex", model: "gpt-6.1-sol" } } } });
+  assert.deepEqual(loadT3Config(nested, env).errors, []);
+  assert.equal(t3Prepare(nested, env, { role: "scout", task: "Check files." }).target.providerInstanceId, "codex");
+
+  write(userFile, {});
+  assert.throws(() => t3ConfigSet(nested, env, "scout", { model: "gpt-6.1-sol", scope: "user" }), (error: HyError) =>
+    error.code === "config_invalid" && /explicit provider/.test(error.message));
+});
+
 test("T3 and herdr config sections coexist in the same file without clobbering each other", () => {
   write(userFile, { note: "preserve" });
   configSet(nested, env, "worker", { runtime: "claude", model: "claude-opus-5-5", effort: "max", scope: "user" });
@@ -134,7 +158,7 @@ test("T3 and herdr config sections coexist in the same file without clobbering e
 
   // Project shadowing is reported when saving user scope.
   t3ConfigSet(nested, env, "worker", { provider: "codex", model: "gpt-6.1-sol", options: '{"reasoningEffort":"medium"}', scope: "project" });
-  const shadowed = t3ConfigSet(nested, env, "worker", { model: "anthropic/claude-fable-5-2", scope: "user" });
+  const shadowed = t3ConfigSet(nested, env, "worker", { model: "anthropic/claude-opus-5-5", scope: "user" });
   assert.equal(shadowed.shadowedByProject, true);
   assert.equal(shadowed.effective.provider, "codex");
 
@@ -152,7 +176,7 @@ test("t3Prepare builds delegate_task target, role mapping, isolation and Markdow
   t3ConfigSet(nested, env, "designer", {
     provider: "claude-custom",
     driver: "claudeAgent",
-    model: "claude-fable-5-2",
+    model: "claude-opus-5-5",
     options: '{"effort":"xhigh","fastMode":true}',
     scope: "project",
   });
@@ -165,7 +189,7 @@ test("t3Prepare builds delegate_task target, role mapping, isolation and Markdow
   assert.deepEqual(designer.target, {
     providerInstanceId: "claude-custom",
     driverKind: "claudeAgent",
-    model: "claude-fable-5-2",
+    model: "claude-opus-5-5",
     options: { effort: "xhigh", fastMode: true },
   });
   assert.match(designer.task, /You are the Hybrid Subagents Designer/);
@@ -201,7 +225,7 @@ test("detectT3Env and doctor support explicit and automatic T3 diagnostics", asy
   const direct = t3Doctor(nested, env);
   assert.equal(direct.backend, "t3");
   assert.equal(direct.ok, true);
-  assert.ok(direct.checks.some((c) => c.name === "role:worker" && c.detail.includes("codex/gpt-6.2-sol")));
+  assert.ok(direct.checks.some((c) => c.name === "role:worker" && c.detail.includes("opencode/opencode-go/deepseek-v4.1-flash-fast")));
 
   const deps: Deps = { env: { ...env, T3_ACP_MCP_NODE: "/usr/bin/node" }, cwd: nested, herdr: new FakeHerdr(), wakeWatcher: () => undefined };
   const auto = await doctor(deps);
@@ -217,7 +241,7 @@ test("CLI handles t3 prepare, config --backend t3 and doctor --backend t3 end to
   const shown = await run(["config", "show", "--backend", "t3"]);
   assert.equal(shown.code, 0);
   assert.equal(shown.result.backend, "t3");
-  assert.equal(shown.result.roles.reviewer.model, "gpt-6.2-astra");
+  assert.equal(shown.result.roles.reviewer.model, "gpt-6.3-astra");
 
   const saved = await run([
     "config", "set", "worker", "--backend", "t3",
@@ -247,7 +271,7 @@ test("CLI handles t3 prepare, config --backend t3 and doctor --backend t3 end to
 
   const reset = await run(["config", "reset", "--backend", "t3", "--scope", "user", "--role", "worker"]);
   assert.equal(reset.code, 0);
-  assert.equal(t3ConfigShow(nested, env).roles.worker.provider, "codex");
+  assert.equal(t3ConfigShow(nested, env).roles.worker.provider, "opencode");
 
   const badBackend = await run(["config", "show", "--backend", "tmux"]);
   assert.equal(badBackend.code, 1);

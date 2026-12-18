@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, beforeEach, test } from "node:test";
-import { close, list, mainContext, send, start, type Deps } from "../plugins/hybrid-subagents/skills/hybrid-subagents/scripts/lib/commands.ts";
+import { close, configSet, configShow, list, mainContext, send, start, type Deps } from "../plugins/hybrid-subagents/skills/hybrid-subagents/scripts/lib/commands.ts";
 import { listChildren, readChild } from "../plugins/hybrid-subagents/skills/hybrid-subagents/scripts/lib/state.ts";
 import { HyError } from "../plugins/hybrid-subagents/skills/hybrid-subagents/scripts/lib/util.ts";
 import { FakeHerdr } from "./helpers/fake-herdr.ts";
@@ -18,11 +18,13 @@ const env = {
   HERDR_ENV: "1", HERDR_PANE_ID: "w1:p1", HERDR_SOCKET_PATH: "/run/herdr/test.sock",
   XDG_STATE_HOME: path.join(fixture, "state"), XDG_CONFIG_HOME: path.join(fixture, "config"),
 };
+const OPENCODE_MODELS = "opencode-go/deepseek-v4.1-flash-fast\nopencode-go/muse-ember-1.1\nopencode/big-pickle\n";
+const okExec = async () => ({ stdout: OPENCODE_MODELS });
 beforeEach(() => {
   rmSync(fixture, { recursive: true, force: true });
   herdr = new FakeHerdr();
   wakes = [];
-  deps = { env, cwd: "/repo", herdr, wakeWatcher: (dir) => wakes.push(dir) };
+  deps = { env, cwd: "/repo", herdr, wakeWatcher: (dir) => wakes.push(dir), exec: okExec };
 });
 const dir = () => mainContext(env).dir;
 
@@ -32,11 +34,18 @@ test("start opens a full-access specialist right of Main, writes its brief and p
   assert.equal(result.pane, "w1:p2");
   assert.deepEqual(herdr.root, { type: "split", direction: "right", ratio: 0.4, first: { type: "pane", pane_id: "w1:p1" }, second: { type: "pane", pane_id: "w1:p2" } });
   const pane = herdr.panes.get("w1:p2")!;
-  assert.deepEqual(pane.env, { HYBRID_SUBAGENTS_ROLE: "worker", HYBRID_SUBAGENTS_MAIN: "w1:p1" });
+  assert.deepEqual(pane.env, {
+    HYBRID_SUBAGENTS_ROLE: "worker", HYBRID_SUBAGENTS_MAIN: "w1:p1",
+    OPENCODE_CONFIG_CONTENT: JSON.stringify({
+      model: "opencode-go/deepseek-v4.1-flash-fast",
+      default_agent: "build",
+      agents: { build: { model: "opencode-go/deepseek-v4.1-flash-fast#max" } },
+    }),
+  });
   assert.equal(pane.cwd, "/repo");
   assert.deepEqual(herdr.starts[0], {
-    name: "worker-1", kind: "codex", pane: "w1:p2",
-    args: ["-m", "gpt-6.2-sol", "-c", 'model_reasoning_effort="high"', "--dangerously-bypass-approvals-and-sandbox"],
+    name: "worker-1", kind: "opencode", pane: "w1:p2",
+    args: ["--standalone", "--auto"],
   });
   const record = readChild(dir(), "worker-1")!;
   assert.equal(record.blockedAtStart, false);
@@ -45,6 +54,57 @@ test("start opens a full-access specialist right of Main, writes its brief and p
   assert.deepEqual(herdr.prompts, [{ target: "w1:p2", text: `Read and follow ${record.brief}. When finished, write your final report to ${record.report} and end your turn.` }]);
   assert.equal(result.report, path.join(dir(), "children", "worker-1", "report.md"));
   assert.deepEqual(wakes, [dir()]);
+});
+
+test("opencode preflight checks the model list with the child environment before splitting a pane", async () => {
+  const calls: { command: string; args: string[]; cwd: string; env: NodeJS.ProcessEnv; timeout: number }[] = [];
+  const exec = async (command: string, args: string[], options: { cwd: string; env: NodeJS.ProcessEnv; timeout: number }) => {
+    calls.push({ command, args, ...options });
+    return { stdout: OPENCODE_MODELS };
+  };
+  const result = await start({ ...deps, exec }, { role: "worker", task: "Fix it." });
+  assert.equal(result.name, "worker-1");
+  assert.equal(herdr.panes.size, 2);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].command, "opencode");
+  assert.deepEqual(calls[0].args, ["models", "--standalone"]);
+  assert.equal(calls[0].cwd, "/repo");
+  assert.match(calls[0].env.OPENCODE_CONFIG_CONTENT ?? "", /opencode-go\/deepseek-v4\.1-flash-fast#max/);
+  assert.equal(calls[0].timeout, 15_000);
+});
+
+test("opencode preflight rejects a missing model without creating a pane", async () => {
+  const exec = async () => ({ stdout: "opencode-go/muse-ember-1.1\nopencode/big-pickle\n" });
+  await assert.rejects(start({ ...deps, exec }, { role: "worker", task: "Fix it." }), (error: HyError) =>
+    error.code === "model_unavailable"
+    && /worker model "opencode-go\/deepseek-v4\.1-flash-fast" is not available in opencode/.test(error.message)
+    && /opencode auth login/.test(error.message)
+    && /hybrid-subagents-models/.test(error.message));
+  assert.equal(herdr.panes.size, 1);
+  assert.equal(herdr.starts.length, 0);
+  assert.equal(existsSync(dir()), false);
+});
+
+test("opencode preflight reports a failing models command clearly and creates no pane", async () => {
+  const exec = async () => { throw new Error("models command failed: permission denied"); };
+  await assert.rejects(start({ ...deps, exec }, { role: "worker", task: "Fix it." }), (error: HyError) =>
+    error.code === "model_check_failed"
+    && /Could not check opencode models for worker: models command failed: permission denied/.test(error.message)
+    && /opencode models --standalone/.test(error.message));
+  assert.equal(herdr.panes.size, 1);
+  assert.equal(herdr.starts.length, 0);
+  assert.equal(existsSync(dir()), false);
+});
+
+test("config set accepts opencode and config show lists its effort levels without Fast", () => {
+  const configEnv = { XDG_CONFIG_HOME: path.join(fixture, "config") };
+  assert.throws(() => configSet("/repo", configEnv, "worker", { runtime: "gemini", scope: "user" }), /--runtime must be claude, codex, copilot or opencode/);
+  const saved = configSet("/repo", configEnv, "worker", { runtime: "opencode", model: "opencode-go/muse-ember-1.1", effort: "xhigh", fast: "on", scope: "user" });
+  assert.deepEqual(saved.saved, { runtime: "opencode", model: "opencode-go/muse-ember-1.1", effort: "xhigh", fast: false, args: [] });
+  const shown = configShow("/repo", configEnv);
+  assert.deepEqual(shown.efforts.opencode, ["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
+  assert.equal(shown.fastSupported.opencode, false);
+  assert.throws(() => configSet("/repo", configEnv, "worker", { model: "muse-ember-1.1", scope: "user" }), /opencode model must be provider\/model/);
 });
 
 test("later specialists stack below with equal heights and skip names herdr already uses", async () => {

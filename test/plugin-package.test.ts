@@ -61,9 +61,14 @@ test("the helper prints JSON results and errors with matching exit codes", async
   const shown = await run(["config", "show"], { env: config });
   assert.equal(shown.code, 0);
   assert.equal(shown.result.ok, true);
-  assert.equal(shown.result.roles.worker.model, "gpt-6.2-sol");
+  assert.equal(shown.result.roles.worker.model, "opencode-go/deepseek-v4.1-flash-fast");
   const saved = await run(["config", "set", "scout", "--runtime=claude", "--model", "claude-sonnet-5", "--effort", "medium", "--scope", "user"], { env: config });
   assert.equal(saved.result.effective.runtime, "claude");
+  const opencode = await run(["config", "set", "worker", "--runtime", "opencode", "--model", "opencode-go/muse-ember-1.1", "--effort", "xhigh", "--fast", "on", "--scope", "user"], { env: config });
+  assert.equal(opencode.result.effective.runtime, "opencode");
+  assert.equal(opencode.result.effective.fast, false);
+  const badRuntime = await run(["config", "set", "worker", "--runtime", "gemini", "--scope", "user"], { env: config });
+  assert.match(badRuntime.result.message, /--runtime must be claude, codex, copilot or opencode/);
   const outside = await run(["start", "--role", "worker"], { input: "Fix it." });
   assert.deepEqual([outside.code, outside.result.ok, outside.result.error], [1, false, "not_in_herdr"]);
   const unknown = await run(["frobnicate"]);
@@ -71,6 +76,7 @@ test("the helper prints JSON results and errors with matching exit codes", async
   const help = await run([]);
   assert.match(help.result.usage, /t3 prepare --role <worker\|scout\|reviewer\|designer>/);
   assert.match(help.result.usage, /start --role <worker\|scout\|reviewer\|designer>/);
+  assert.match(help.result.usage, /--runtime <claude\|codex\|copilot\|opencode>/);
 });
 
 test("a second watcher hands over to the live one instead of running twice", async () => {

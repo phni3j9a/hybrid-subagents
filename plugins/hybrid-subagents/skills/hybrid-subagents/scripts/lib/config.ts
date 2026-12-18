@@ -6,7 +6,7 @@ import { HyError, hasControlChars, readJson, writeJsonAtomic } from "./util.ts";
 
 export const ROLE_NAMES = ["worker", "scout", "reviewer", "designer"] as const;
 export type RoleName = typeof ROLE_NAMES[number];
-export type Runtime = "claude" | "codex" | "copilot";
+export type Runtime = "claude" | "codex" | "copilot" | "opencode";
 /** `effort: null` keeps the CLI's own default. */
 export interface RoleConfig { runtime: Runtime; model: string; effort: string | null; fast: boolean; args: string[] }
 export type T3OptionValue = string | boolean;
@@ -25,17 +25,17 @@ export type T3Field = typeof T3_FIELDS[number];
 
 // The same roles, models and effort levels as the Pi package defaults.
 export const DEFAULT_ROLES: Record<RoleName, RoleConfig> = {
-  worker: { runtime: "codex", model: "gpt-6.2-sol", effort: "high", fast: false, args: [] },
-  scout: { runtime: "codex", model: "gpt-6.1-terra", effort: "high", fast: false, args: [] },
-  reviewer: { runtime: "codex", model: "gpt-6.2-astra", effort: "high", fast: false, args: [] },
-  designer: { runtime: "claude", model: "claude-fable-5-2", effort: "xhigh", fast: false, args: [] },
+  worker: { runtime: "opencode", model: "opencode-go/deepseek-v4.1-flash-fast", effort: "max", fast: false, args: [] },
+  scout: { runtime: "opencode", model: "opencode-go/muse-ember-1.1", effort: "xhigh", fast: false, args: [] },
+  reviewer: { runtime: "codex", model: "gpt-6.3-astra", effort: "high", fast: false, args: [] },
+  designer: { runtime: "claude", model: "claude-opus-5-5", effort: "xhigh", fast: false, args: [] },
 };
 
 export const DEFAULT_T3_ROLES: Record<RoleName, T3RoleConfig> = {
-  worker: { provider: "codex", model: "gpt-6.2-sol", options: { reasoningEffort: "high" } },
-  scout: { provider: "codex", model: "gpt-6.1-terra", options: { reasoningEffort: "high" } },
-  reviewer: { provider: "codex", model: "gpt-6.2-astra", options: { reasoningEffort: "high" } },
-  designer: { provider: "claudeAgent", model: "claude-fable-5-2", options: { effort: "xhigh" } },
+  worker: { provider: "opencode", model: "opencode-go/deepseek-v4.1-flash-fast", options: { variant: "max" } },
+  scout: { provider: "opencode", model: "opencode-go/muse-ember-1.1", options: { variant: "xhigh" } },
+  reviewer: { provider: "codex", model: "gpt-6.3-astra", options: { reasoningEffort: "high" } },
+  designer: { provider: "claudeAgent", model: "claude-opus-5-5", options: { effort: "xhigh" } },
 };
 
 export const PROJECT_CONFIG = path.join(".agents", "hybrid-subagents.json");
@@ -84,7 +84,7 @@ const isIdentifier = (value: unknown, maxLength: number): value is string =>
 
 function fieldErrors(field: Field, value: unknown): string | undefined {
   switch (field) {
-    case "runtime": return isRuntime(value) ? undefined : "must be claude, codex or copilot";
+    case "runtime": return isRuntime(value) ? undefined : "must be claude, codex, copilot or opencode";
     case "model":
       return isIdentifier(value, 200) ? undefined : "must be a non-empty model ID without spaces";
     case "effort": return value === null || (typeof value === "string" && /^[a-z]+$/.test(value)) ? undefined : "must be a level name or null";
@@ -165,6 +165,9 @@ export function roleErrors(name: RoleName, role: RoleConfig): string[] {
     const error = fieldErrors(field, role[field]);
     return error ? [`${name}.${field} ${error}`] : [];
   });
+  if (!errors.length && role.runtime === "opencode" && !/^[^/#]+\/[^#]+$/.test(role.model)) {
+    errors.push(`${name}: opencode model must be provider/model (for example opencode-go/deepseek-v4.1-flash-fast).`);
+  }
   if (!errors.length && role.effort !== null && !EFFORTS[role.runtime].includes(role.effort)) {
     errors.push(`${name}: ${role.runtime} does not accept effort "${role.effort}". Use one of ${EFFORTS[role.runtime].join(", ")} or default.`);
   }
@@ -172,10 +175,14 @@ export function roleErrors(name: RoleName, role: RoleConfig): string[] {
 }
 
 export function t3RoleErrors(name: RoleName, role: T3RoleConfig): string[] {
-  return T3_FIELDS.flatMap((field) => {
+  const errors = T3_FIELDS.flatMap((field) => {
     const error = t3FieldErrors(field, role[field]);
     return error ? [`t3.${name}.${field} ${error}`] : [];
   });
+  if (!errors.length && (role.provider === "opencode" || role.driverKind === "opencode") && !role.model.includes("/")) {
+    errors.push(`t3.${name}.model: OpenCode models use provider/model form (for example opencode-go/muse-ember-1.1). A model-only override on the default opencode provider needs an explicit provider (for example provider "codex" for gpt-6.1-sol).`);
+  }
+  return errors;
 }
 
 export interface EffectiveConfig {

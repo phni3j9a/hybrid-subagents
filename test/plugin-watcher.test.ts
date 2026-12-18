@@ -25,7 +25,7 @@ const dir = () => mainContext(env).dir;
 beforeEach(() => {
   rmSync(fixture, { recursive: true, force: true });
   herdr = new FakeHerdr(MAIN);
-  deps = { env, cwd: "/repo", herdr, wakeWatcher: () => undefined };
+  deps = { env, cwd: "/repo", herdr, wakeWatcher: () => undefined, exec: async () => ({ stdout: "opencode-go/deepseek-v4.1-flash-fast\nopencode-go/muse-ember-1.1\n" }) };
   stopped = [];
   watcher = new Watcher({ herdr, dir: dir(), debounceMs: 5, mainGraceMs: 10, recheckMs: 20, onStop: (reason) => stopped.push(reason) });
 });
@@ -111,21 +111,21 @@ test("a reviewer completes normally with a lightweight Markdown report", async (
 });
 
 test("unknown prompts are reported once; recognized dialogs are answered silently", async () => {
-  const worker = await start(deps, { role: "worker", task: "a" });
-  const codex = herdr.panes.get(worker.pane)!;
+  const reviewer = await start(deps, { role: "reviewer", task: "a" });
+  const codex = herdr.panes.get(reviewer.pane)!;
   await watcher.start();
   codex.screen = "  Update available · 0.164.0 -> 0.165.0\n\n  enter continue · esc skip";
-  herdr.setStatus(worker.pane, "blocked");
+  herdr.setStatus(reviewer.pane, "blocked");
   await settle();
-  assert.deepEqual(herdr.keys, [{ pane: worker.pane, keys: ["esc"] }]);
+  assert.deepEqual(herdr.keys, [{ pane: reviewer.pane, keys: ["esc"] }]);
   assert.deepEqual(mainPrompts(), []);
   codex.screen = "Implement this plan?\n› 1. Yes, implement\n  2. No, keep planning";
-  herdr.setStatus(worker.pane, "blocked");
-  herdr.setStatus(worker.pane, "blocked");
+  herdr.setStatus(reviewer.pane, "blocked");
+  herdr.setStatus(reviewer.pane, "blocked");
   await settle();
   assert.equal(mainPrompts().length, 1);
-  assert.match(mainPrompts()[0], /worker-1 needs input in its pane: "Implement this plan\? \/ › 1\. Yes, implement \/ 2\. No, keep planning"/);
-  assert.match(mainPrompts()[0], /Still running: worker-1/);
+  assert.match(mainPrompts()[0], /reviewer-1 needs input in its pane: "Implement this plan\? \/ › 1\. Yes, implement \/ 2\. No, keep planning"/);
+  assert.match(mainPrompts()[0], /Still running: reviewer-1/);
 });
 
 test("a specialist pane that disappears is reported; one closed by Main is not", async () => {

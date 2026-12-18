@@ -28,6 +28,7 @@ EOF
 ```
 
 - Roles: `worker`, `scout`, `reviewer`, `designer`.
+- OpenCode targets keep the `provider/model` form in `model` (for example `opencode-go/deepseek-v4.1-flash-fast`) and pass the variant in `options` (for example `{"variant":"max"}`). If `provider` or `driver` is `opencode`, a model without `provider/model` form is rejected; a model-only override needs an explicit provider (for example `provider: "codex"` with `gpt-6.1-sol`).
 - Isolation: defaults to `shared` (shared workspace; split file ownership when running siblings in parallel). Pass `--isolation worktree` only when you want an isolated checkout/branch/PR for that child. Never create a child's worktree in the shell.
 - Optional `--title "..."` sets a concise title for the child thread.
 

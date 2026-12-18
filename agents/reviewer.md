@@ -3,7 +3,7 @@ name: reviewer
 package: hybrid-subagents
 description: Independent, evidence-backed review of actionable defects introduced by the patch; no automatic edits.
 advertise: true
-model: openai-codex/gpt-6.2-astra:high
+model: openai-codex/gpt-6.3-astra:high
 thinking: high
 systemPromptMode: append
 inheritProjectContext: true

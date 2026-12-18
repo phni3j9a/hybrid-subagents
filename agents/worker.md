@@ -3,8 +3,8 @@ name: worker
 package: hybrid-subagents
 description: Implementation, fixes and refactoring, including local investigation and focused tests.
 advertise: true
-model: openai-codex/gpt-6.2-sol:high
-thinking: high
+model: opencode-go/deepseek-v4.1-flash-fast:max
+thinking: max
 systemPromptMode: append
 inheritProjectContext: true
 inheritGlobalContext: true

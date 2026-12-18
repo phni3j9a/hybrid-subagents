@@ -23,7 +23,7 @@ and observable acceptance criteria. Reference large inputs by path.
 EOF
 ```
 
-The command returns immediately with the specialist's `name`, `pane` and `report` path (`report.md` for every role); in herdr TUI the specialist opens in a pane to the right of yours, and in herdr-core (`hc`) it runs as a child terminal without altering app layouts. Specialists run with full access, like Pi subagents, and never see your conversation, so the task text must stand alone.
+The command returns immediately with the specialist's `name`, `pane` and `report` path (`report.md` for every role); in herdr TUI the specialist opens in a pane to the right of yours, and in herdr-core (`hc`) it runs as a child terminal without altering app layouts. Specialists run with full access, like Pi subagents, and never see your conversation, so the task text must stand alone. Each specialist launches the CLI configured for its role (`claude`, `codex`, `copilot` or `opencode`); `opencode` runs with `--standalone --auto` and receives its `provider/model`, variant and `default_agent: "build"` through `OPENCODE_CONFIG_CONTENT`. Before splitting the pane, `start` checks that `opencode models --standalone` lists the configured model and fails with `model_unavailable` otherwise (log in with `opencode auth login` or change it with the `hybrid-subagents-models` skill).
 
 After starting specialists, do not wait, sleep, poll, call `list` repeatedly or read their screens. Continue independent work if there is any; otherwise tell the user which specialists are running and end your turn. A notice arrives as a new message when something needs you.
 

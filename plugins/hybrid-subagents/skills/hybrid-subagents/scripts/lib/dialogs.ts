@@ -67,12 +67,21 @@ const READY_SCREENS: Record<Runtime, RegExp[]> = {
   codex: [/^\s*›\s/m, /(?:\?\s*for\s+shortcuts|Context\s+\d+%\s+left|Ask\s+Codex)/i],
   claude: [/^\s*❯/m, /(?:\?\s*for\s+shortcuts|bypass\s+permissions)/i],
   copilot: [/^\s*[❯›>]\s/m, /(?:\?\s*for\s+shortcuts|shift\+tab|copilot)/i],
+  // opencode 2.5.1 emits OSC 7501 itself (live capture: state=idle:app=opencode at startup),
+  // so herdr-core normally reports its state; this is the fallback for unreported sessions.
+  // The home screen has "Ask anything", while a session prompt has no placeholder; both
+  // show the prompt footer hints ("shift+tab agents  ctrl+p commands"). Busy screens add
+  // "esc interrupt", and isReadyScreen checks BUSY_SCREENS first.
+  opencode: [/(?:Ask anything|shift\+tab agents|ctrl\+p commands)/i],
 };
 
 const BUSY_SCREENS: Record<Runtime, RegExp> = {
   codex: /esc\s+to\s+interrupt|\bWorking\s*\(/i,
   claude: /esc\s+to\s+interrupt|ctrl\+c\s+to\s+interrupt/i,
   copilot: /esc\s+to\s+interrupt|ctrl\+c\s+to\s+cancel/i,
+  // opencode 2.5.1 renders "esc interrupt" (then "esc again to interrupt") in the prompt footer
+  // while a turn is running (verified live on 2.5.1 with "esc interrupt").
+  opencode: /esc\s+(?:again\s+to\s+)?interrupt/i,
 };
 
 /** Best-effort check for CLIs that do not emit OSC 7501 status at startup/idle. */

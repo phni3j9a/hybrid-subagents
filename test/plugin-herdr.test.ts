@@ -50,6 +50,18 @@ test("CLI commands pass arguments verbatim and parse herdr's JSON responses", as
   ]);
 });
 
+test("opencode kind and OPENCODE_CONFIG_CONTENT env pass through verbatim", async () => {
+  const herdr = new HerdrCli({ HYBRID_SUBAGENTS_HERDR_BIN: bin });
+  const config = JSON.stringify({ model: "opencode-go/muse-ember-1.1", default_agent: "build", agents: { build: { model: "opencode-go/muse-ember-1.1#xhigh" } } });
+  await herdr.paneSplit("w1:p1", { direction: "right", ratio: 0.4, cwd: "/my repo", env: { OPENCODE_CONFIG_CONTENT: config } });
+  const agent = await herdr.agentStart("scout-1", "opencode", "w1:p7", ["--standalone", "--auto"], 90_000);
+  assert.equal(agent.name, "scout-1");
+  assert.deepEqual(argv().slice(-2), [
+    ["pane", "split", "w1:p1", "--direction", "right", "--cwd", "/my repo", "--no-focus", "--ratio", "0.4", "--env", `OPENCODE_CONFIG_CONTENT=${config}`],
+    ["agent", "start", "scout-1", "--kind", "opencode", "--pane", "w1:p7", "--timeout", "90000", "--", "--standalone", "--auto"],
+  ]);
+});
+
 test("a missing herdr binary is reported clearly", async () => {
   const herdr = new HerdrCli({ HYBRID_SUBAGENTS_HERDR_BIN: path.join(fixture, "nope") });
   await assert.rejects(herdr.version(), (error: HyError) => error.code === "herdr_missing");

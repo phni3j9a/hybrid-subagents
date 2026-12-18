@@ -13,14 +13,14 @@ Pi版は、通常のPiをMainにして、4種類の専門Agentを必要に応じ
 | Agent | PiのモデルID | Thinking | 担当 |
 | --- | --- | --- | --- |
 | Main | Piで選択中のモデル | 現在の設定 | 対話、計画、委任、統合、最終判断 |
-| `hybrid-subagents.worker` | `openai-codex/gpt-6.2-sol` | `high` | 実装、修正、周辺調査、局所テスト |
-| `hybrid-subagents.scout` | `openai-codex/gpt-6.1-terra` | `high` | 対象ファイルが不明な読み取り探索、ログ解析、Web調査 |
-| `hybrid-subagents.reviewer` | `openai-codex/gpt-6.2-astra` | `high` | 変更によって導入された具体的な不具合の検出 |
-| `hybrid-subagents.designer` | `anthropic/claude-fable-5-2` | `xhigh` | 見た目の判断（デザイン案・モック・見た目の仕様、見た目だけの小さな変更、画面とデザインの見比べ） |
+| `hybrid-subagents.worker` | `opencode-go/deepseek-v4.1-flash-fast` | `max` | 実装、修正、周辺調査、局所テスト |
+| `hybrid-subagents.scout` | `opencode-go/muse-ember-1.1` | `xhigh` | 対象ファイルが不明な読み取り探索、ログ解析、Web調査 |
+| `hybrid-subagents.reviewer` | `openai-codex/gpt-6.3-astra` | `high` | 変更によって導入された具体的な不具合の検出 |
+| `hybrid-subagents.designer` | `anthropic/claude-opus-5-5` | `xhigh` | 見た目の判断（デザイン案・モック・見た目の仕様、見た目だけの小さな変更、画面とデザインの見比べ） |
 
 各Agentの実行時間の上限は4時間です（pi-subagentsの初期値は30分）。CI待ちなどの長い作業でも打ち切られにくくするためで、Mainは起動時に上限を指定しません。役割ごとに変える場合は `subagents.agentOverrides` に `timeoutMs`（ミリ秒）を設定します。
 
-初期設定ではOpenAI側は `openai-codex`、Designerは `anthropic` を使用します。ユーザーが別のPiプロバイダー／モデルを選択できます。下記のバックアップモデルを登録した場合を除き、暗黙の切り替えは行いません。
+初期設定ではWorkerとScoutは `opencode-go`、Reviewerは `openai-codex`、Designerは `anthropic` を使用します。ユーザーが別のPiプロバイダー／モデルを選択できます。`opencode-go` のモデルはPiのモデルカタログ（ライブの `models-store.json` または `models.json`）に含まれている必要があります。下記のバックアップモデルを登録した場合を除き、暗黙の切り替えは行いません。
 
 ## インストール
 
@@ -222,12 +222,12 @@ Findings:
 
 | 役割 | `delegate_task` の `role` | 初期 `provider` | 初期モデル | 初期 `options` |
 | --- | --- | --- | --- | --- |
-| worker | `implementation` | `codex` | `gpt-6.2-sol` | `{"reasoningEffort":"high"}` |
-| scout | `research` | `codex` | `gpt-6.1-terra` | `{"reasoningEffort":"high"}` |
-| reviewer | `review` | `codex` | `gpt-6.2-astra` | `{"reasoningEffort":"high"}` |
-| designer | `design` | `claudeAgent` | `claude-fable-5-2` | `{"effort":"xhigh"}` |
+| worker | `implementation` | `opencode` | `opencode-go/deepseek-v4.1-flash-fast` | `{"variant":"max"}` |
+| scout | `research` | `opencode` | `opencode-go/muse-ember-1.1` | `{"variant":"xhigh"}` |
+| reviewer | `review` | `codex` | `gpt-6.3-astra` | `{"reasoningEffort":"high"}` |
+| designer | `design` | `claudeAgent` | `claude-opus-5-5` | `{"effort":"xhigh"}` |
 
-`provider` には T3 Code の `orchestrator_capabilities` で `canRunChildTask: true` となる任意の `providerInstanceId`（`codex`, `claudeAgent`, `antigravity`, `opencode`, `pi` やカスタムインスタンス）を割り当てられます。
+`provider` には T3 Code の `orchestrator_capabilities` で `canRunChildTask: true` となる任意の `providerInstanceId`（`codex`, `claudeAgent`, `antigravity`, `opencode`, `pi` やカスタムインスタンス）を割り当てられます。OpenCode の `model` は `provider/model` 形式で指定し、推論強度は `options.variant` に渡します。`provider` または `driver` が `opencode` の役割で `model` だけを上書きする場合は、`provider`（または `driver`）も明示してください（例: `provider: "codex"` と `model: "gpt-6.1-sol"`）。`provider/model` 形式でないモデルは設定エラーになります。
 
 ### 普段の使い方（T3 Code）
 
@@ -247,9 +247,9 @@ Findings:
 {
   "t3": {
     "roles": {
-      "worker": { "provider": "codex", "model": "gpt-6.2-sol", "options": { "reasoningEffort": "high" } },
+      "worker": { "provider": "opencode", "model": "opencode-go/deepseek-v4.1-flash-fast", "options": { "variant": "max" } },
       "scout": { "provider": "antigravity", "model": "gemini-4-carbon", "options": { "thought_level": "high" } },
-      "designer": { "provider": "claudeAgent", "model": "claude-fable-5-2", "options": { "effort": "xhigh", "fastMode": true } }
+      "designer": { "provider": "claudeAgent", "model": "claude-opus-5-5", "options": { "effort": "xhigh", "fastMode": true } }
     }
   }
 }
@@ -264,16 +264,16 @@ node <skill-dir>/scripts/hybrid-subagents.ts config reset --backend t3 --scope u
 node <skill-dir>/scripts/hybrid-subagents.ts doctor --backend t3
 ```
 
-## herdr版（Claude Code / Codex / GitHub Copilot CLI）
+## herdr版（Claude Code / Codex / GitHub Copilot CLI / OpenCode）
 
-[herdr](https://herdr.dev) のペインで動くClaude Code・Codex・GitHub Copilot CLIのどれをMainにしても、4種類の専門Agentを使い分けられるプラグインです。専門Agentは、役割ごとに指定したCLIを隣のペインで対話モード・フルアクセスで起動します。ベンダーの混在は「役割ごとにどのCLIを使うか」で実現し、各CLIのログイン・サブスクリプションをそのまま使います。設計の詳細は [docs/herdr-plugin-design.md](docs/herdr-plugin-design.md) を参照してください。
+[herdr](https://herdr.dev) のペインで動くClaude Code・Codex・GitHub Copilot CLI・OpenCodeのどれをMainにしても、4種類の専門Agentを使い分けられるプラグインです。専門Agentは、役割ごとに指定したCLIを隣のペインで対話モード・フルアクセスで起動します。ベンダーの混在は「役割ごとにどのCLIを使うか」で実現し、各CLIのログイン・サブスクリプションをそのまま使います。設計の詳細は [docs/herdr-plugin-design.md](docs/herdr-plugin-design.md) を参照してください。
 
 ### 必要なもの
 
 - **herdr 0.9.5以上**（TUI 版のペイン内、`HERDR_ENV=1`）または **herdr-core (`hc`)**（`HC_TERMINAL_ID` / `HC_TERMINAL_SOCKET`）。環境変数から自動判別します。
 - Node.js 22.19以上。ヘルパーはTypeScriptのままビルドせずに実行します。
-- 役割に割り当てたCLI（`claude`／`codex`／`copilot`）がPATH上にあり、ログイン済みであること。
-- 推奨（herdr TUI版）: `herdr integration install claude`（`codex`、`copilot` も同様）。herdr再起動後のセッション復帰に使われます。
+- 役割に割り当てたCLI（`claude`／`codex`／`copilot`／`opencode`）がPATH上にあり、ログイン済みであること。`opencode` は `provider/model` 形式のモデルID（例 `opencode-go/deepseek-v4.1-flash-fast`）を使います。起動前（ペイン分割前）に `opencode models --standalone` でモデルが利用可能か確認し、一覧になければ `model_unavailable` で停止します。
+- 推奨（herdr TUI版）: `herdr integration install claude`（`codex`、`copilot`、`opencode` も同様）。herdr再起動後のセッション復帰に使われます。
 
 ### インストール
 
@@ -294,10 +294,10 @@ Claude Codeでは `/hybrid-subagents:hybrid-subagents` のように、プラグ�
 
 | 役割 | 担当 | CLI | モデル | 推論強度 |
 | --- | --- | --- | --- | --- |
-| worker | 実装、修正、周辺調査、局所テスト | codex | `gpt-6.2-sol` | `high` |
-| scout | 対象ファイルが不明な読み取り探索、ログ解析、Web調査 | codex | `gpt-6.1-terra` | `high` |
-| reviewer | 変更によって導入された具体的な不具合の検出 | codex | `gpt-6.2-astra` | `high` |
-| designer | 見た目の判断（デザイン案・モック・見た目の仕様、見た目だけの小さな変更、画面とデザインの見比べ） | claude | `claude-fable-5-2` | `xhigh` |
+| worker | 実装、修正、周辺調査、局所テスト | opencode | `opencode-go/deepseek-v4.1-flash-fast` | `max` |
+| scout | 対象ファイルが不明な読み取り探索、ログ解析、Web調査 | opencode | `opencode-go/muse-ember-1.1` | `xhigh` |
+| reviewer | 変更によって導入された具体的な不具合の検出 | codex | `gpt-6.3-astra` | `high` |
+| designer | 見た目の判断（デザイン案・モック・見た目の仕様、見た目だけの小さな変更、画面とデザインの見比べ） | claude | `claude-opus-5-5` | `xhigh` |
 
 どの役割にも、どのCLI・モデルでも割り当てられます。Fastの初期値は全役割offです。
 
@@ -328,8 +328,13 @@ herdrのペインでMainを起動し、普段どおり依頼します。Mainは�
 }
 ```
 
+- `runtime` は `claude`、`codex`、`copilot`、`opencode` のいずれかです。
 - `effort` を `null` にすると、CLIの既定値を使います。有効な値はCLIごとに検証し、モデルが対応しているかは起動時にCLIが確認します。
-- Fastは `claude`（`--settings {"fastMode":true}`）と `codex`（`service_tier="fast"`）だけで有効です。
+- `opencode` の `model` は `provider/model` 形式が必須です（例 `opencode-go/deepseek-v4.1-flash-fast`）。`effort` はOpenCodeのvariantとして渡されます（例 `effort: "max"` → `opencode-go/deepseek-v4.1-flash-fast#max`）。
+- `opencode` はTUIに `--model` / `--variant` が無いため、`--standalone --auto` で起動し、`OPENCODE_CONFIG_CONTENT` の `model`、`default_agent: "build"`、`agents.build.model` でモデル・起動エージェント・variantを指定します。`default_agent` を固定しないとユーザー／プロジェクト設定の既定エージェント（例 `plan`）が使われ、`agents.build.model` のvariantが効きません。`--auto` は明示deny以外を自動承認します（フルアクセス）。
+- OpenCodeがstateの `model.json` に保存したモデル別variant（TUIで選択したもの）は、`agents.build.model` のvariantより優先されます（例: 保存値 `high` が `#max` より優先）。
+- `opencode` を起動するときは、ペインを分ける前に同じ環境で `opencode models --standalone` を実行し、設定した `provider/model` が一覧に無ければ `model_unavailable` で停止します（`opencode` のTUIは未ログインのモデルを指定されても黙って別モデルへフォールバックするため）。`opencode auth login` でプロバイダーにログインするか、`hybrid-subagents-models` Skillでモデルを変更してください。
+- Fastは `claude`（`--settings {"fastMode":true}`）と `codex`（`service_tier="fast"`）だけで有効です。`copilot` と `opencode` はFast非対応で、指定時は警告してFastなしで起動します。
 - `args` はCLIに追加で渡す引数です。
 - 変更は、次に起動する専門Agentから反映されます。
 
