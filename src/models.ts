@@ -4,7 +4,6 @@ export const ROLES = {
   "hybrid-subagents.worker": { provider: "opencode-go", id: "deepseek-v4.1-flash-fast", thinking: "max" },
   "hybrid-subagents.scout": { provider: "opencode-go", id: "muse-ember-1.1", thinking: "xhigh" },
   "hybrid-subagents.reviewer": { provider: "openai-codex", id: "gpt-6.3-astra", thinking: "high" },
-  "hybrid-subagents.designer": { provider: "anthropic", id: "claude-opus-5-5", thinking: "xhigh" },
 } as const;
 
 export type RoleName = keyof typeof ROLES;

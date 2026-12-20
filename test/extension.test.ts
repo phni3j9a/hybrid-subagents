@@ -106,7 +106,7 @@ test("missing runtime and authentication produce actionable diagnostics without 
   try {
     await h.handlers.get("session_start")!({}, h.ctx);
     assert.match(h.notifications.join("\n"), /bundled pi-subagents is not loaded/);
-    assert.match(h.notifications.join("\n"), /authenticate anthropic/);
+    assert.match(h.notifications.join("\n"), /authenticate openai-codex/);
     await h.commands.get("hybrid-subagents").handler("", h.ctx);
     assert.match(h.notifications.at(-1)!, /hybrid-subagents.worker: opencode-go\/deepseek-v4\.1-flash-fast:max/);
   } finally { h.handlers.get("session_shutdown")?.(); }

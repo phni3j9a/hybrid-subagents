@@ -108,13 +108,13 @@ test("config set accepts opencode and config show lists its effort levels withou
 });
 
 test("later specialists stack below with equal heights and skip names herdr already uses", async () => {
-  herdr.panes.get("w1:p1")!.name = "designer-1";
+  herdr.panes.get("w1:p1")!.name = "scout-1";
   await start(deps, { role: "worker", task: "a" });
-  const second = await start(deps, { role: "designer", task: "b" });
+  const second = await start(deps, { role: "scout", task: "b" });
   const third = await start(deps, { role: "reviewer", task: "c" });
-  assert.equal(second.name, "designer-2");
+  assert.equal(second.name, "scout-2");
   assert.equal(third.report.endsWith("report.md"), true);
-  assert.equal(herdr.starts[1].kind, "claude");
+  assert.equal(herdr.starts[2].kind, "codex");
   const sizes = herdr.sizes();
   for (const pane of ["w1:p2", "w1:p3", "w1:p4"]) assert.ok(Math.abs(sizes[pane].height - 1 / 3) < 1e-6);
   await assert.rejects(start(deps, { role: "worker", task: "d", name: "worker-1" }), /already exists/);
@@ -129,13 +129,15 @@ test("start refuses outside herdr, inside a specialist, and without a valid role
 });
 
 test("recognized startup dialogs are accepted before the task is sent", async () => {
+  configSet("/repo", env, "worker", { runtime: "claude", model: "claude-opus-5-5", effort: "xhigh", scope: "user" });
   herdr.onStart = (pane, kind) => {
     pane.agent = kind;
     pane.status = "blocked";
     pane.screen = "Do you trust the files in this folder?\n\n❯ 1. Yes, proceed\n  2. No, exit\n\nEnter to confirm · Esc to cancel";
   };
   herdr.onKeys = (pane) => { pane.status = "idle"; pane.screen = "> "; };
-  const result = await start(deps, { role: "designer", task: "Design the form." });
+  const result = await start(deps, { role: "worker", task: "Build the form." });
+  assert.equal(herdr.starts[0].kind, "claude");
   assert.deepEqual(herdr.keys, [{ pane: result.pane, keys: ["enter"] }]);
   assert.equal(herdr.prompts.length, 1);
 });
@@ -180,15 +182,15 @@ test("send starts a new turn with its own brief and report, but not while the sp
 });
 
 test("close removes one specialist and rebalances; close --all removes every pane and the state", async () => {
-  for (const role of ["worker", "scout", "designer"]) await start(deps, { role, task: "x" });
+  for (const role of ["worker", "scout", "reviewer"]) await start(deps, { role, task: "x" });
   const listed = await list(deps);
   assert.deepEqual(listed.children.map((child) => [child.name, child.status, child.reportStatus]),
-    [["designer-1", "idle", "missing"], ["scout-1", "idle", "missing"], ["worker-1", "idle", "missing"]]);
+    [["reviewer-1", "idle", "missing"], ["scout-1", "idle", "missing"], ["worker-1", "idle", "missing"]]);
   assert.deepEqual(await close(deps, { name: "scout-1" }), { closed: ["scout-1"] });
   assert.equal(herdr.panes.has("w1:p3"), false);
   for (const pane of ["w1:p2", "w1:p4"]) assert.ok(Math.abs(herdr.sizes()[pane].height - 0.5) < 1e-6);
   await assert.rejects(close(deps, { name: "scout-1" }), (error: HyError) => error.code === "unknown_child");
-  assert.deepEqual((await close(deps, { all: true })).closed.sort(), ["designer-1", "worker-1"]);
+  assert.deepEqual((await close(deps, { all: true })).closed.sort(), ["reviewer-1", "worker-1"]);
   assert.deepEqual(herdr.root, { type: "pane", pane_id: "w1:p1" });
   assert.equal(existsSync(dir()), false);
   assert.deepEqual(await close(deps, { all: true }), { closed: [] });

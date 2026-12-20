@@ -4,7 +4,7 @@
 
 ## 1. 目的と位置づけ
 
-既存の `plugins/hybrid-subagents/` プラグインをマルチバックエンド化し、herdr / herdr-core に加えて **T3 Code** 上でも 4 役割（`worker` / `scout` / `reviewer` / `designer`）をネイティブに使い分けられるようにします。
+既存の `plugins/hybrid-subagents/` プラグインをマルチバックエンド化し、herdr / herdr-core に加えて **T3 Code** 上でも 3 役割（`worker` / `scout` / `reviewer`）をネイティブに使い分けられるようにします。
 
 - **Main ホスト**: Antigravity、Claude Code、Codex、OpenCode など T3 Code 上で動く各プロバイダー
 - **子プロバイダー**: T3 Code の `orchestrator_capabilities` で `canRunChildTask: true` となる全プロバイダー（`codex`, `claudeAgent`, `antigravity`, `opencode`, `pi`, カスタムインスタンス等）
@@ -32,7 +32,7 @@ plugins/hybrid-subagents/
       SKILL.md                  共通の委任方針 + 環境判別（T3 Code 優先 → herdr / herdr-core）
       references/t3-code.md     T3 Code 固有手順
       references/herdr.md       herdr / herdr-core 固有手順
-      roles/{worker,scout,reviewer,designer}.md
+      roles/{worker,scout,reviewer}.md
       scripts/hybrid-subagents.ts
       scripts/lib/*.ts
     hybrid-subagents-models/
@@ -51,10 +51,9 @@ plugins/hybrid-subagents/
   "roles": { "...": "herdr / herdr-core 用" },
   "t3": {
     "roles": {
-      "worker":   { "provider": "codex",       "model": "gpt-6.2-sol",      "options": { "reasoningEffort": "high" } },
-      "scout":    { "provider": "codex",       "model": "gpt-6.1-terra",    "options": { "reasoningEffort": "high" } },
-      "reviewer": { "provider": "codex",       "model": "gpt-6.2-astra",    "options": { "reasoningEffort": "high" } },
-      "designer": { "provider": "claudeAgent", "model": "claude-fable-5-2", "options": { "effort": "xhigh" } }
+      "worker":   { "provider": "opencode", "model": "opencode-go/deepseek-v4.1-flash-fast", "options": { "variant": "max" } },
+      "scout":    { "provider": "opencode", "model": "opencode-go/muse-ember-1.1",           "options": { "variant": "xhigh" } },
+      "reviewer": { "provider": "codex",    "model": "gpt-6.3-astra",                        "options": { "reasoningEffort": "high" } }
     }
   }
 }

@@ -51,7 +51,7 @@ after(async () => {
   rmSync(fixture, { recursive: true, force: true });
 });
 
-test("installed package discovery preserves builtins and registers four namespaced agents", () => {
+test("installed package discovery preserves builtins and registers three namespaced agents", () => {
   const discovered = discoverAgents(fixture, "both");
   for (const name of Object.keys(ROLES)) {
     const agent = discovered.agents.find((item) => item.name === name);
@@ -68,7 +68,7 @@ test("installed package discovery preserves builtins and registers four namespac
 
 test("only Reviewer and Scout skip native acceptance reports by default", async () => {
   const { agents } = discoverAgents(fixture, "both");
-  for (const name of ["hybrid-subagents.worker", "hybrid-subagents.designer"]) {
+  for (const name of ["hybrid-subagents.worker"]) {
     const agent = agents.find((item) => item.name === name);
     assert.ok(agent, name);
     assert.equal(agent.acceptanceRole, undefined, name);
@@ -210,7 +210,7 @@ test("native Fast coexists with another host required extension and applies prio
 });
 
 test("native Fast rejects openai and other unsupported providers", async () => {
-  for (const model of ["openai/gpt-6.1-sol:high", modelSpec("hybrid-subagents.designer")]) {
+  for (const model of ["openai/gpt-6.1-sol:high", "anthropic/claude-opus-5-5:xhigh"]) {
     const result = await resolveSubagentLaunchContract({ agent: "hybrid-subagents.worker", cwd: fixture, model, fast: true });
     assert.equal(result.ok, false);
     if (!result.ok) assert.match(result.message, /[Ff]ast/);
@@ -220,7 +220,7 @@ test("native Fast rejects openai and other unsupported providers", async () => {
 test("backup relaunch: per-run backup model needs fast:false when the role uses Fast", async () => {
   try {
     await saveSelection(fixture, "hybrid-subagents.worker", { provider: "openai-codex", id: "gpt-6.1-sol", thinking: "high" }, "user", true);
-    const backup = modelSpec("hybrid-subagents.designer");
+    const backup = "anthropic/claude-opus-5-5:xhigh";
     const rejected = await resolveSubagentLaunchContract({ agent: "hybrid-subagents.worker", cwd: fixture, model: backup });
     assert.equal(rejected.ok, false);
     const result = await resolveSubagentLaunchContract({ agent: "hybrid-subagents.worker", cwd: fixture, model: backup, fast: false });

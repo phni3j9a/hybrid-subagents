@@ -74,8 +74,8 @@ test("the helper prints JSON results and errors with matching exit codes", async
   const unknown = await run(["frobnicate"]);
   assert.deepEqual([unknown.code, unknown.result.error], [1, "usage"]);
   const help = await run([]);
-  assert.match(help.result.usage, /t3 prepare --role <worker\|scout\|reviewer\|designer>/);
-  assert.match(help.result.usage, /start --role <worker\|scout\|reviewer\|designer>/);
+  assert.match(help.result.usage, /t3 prepare --role <worker\|scout\|reviewer>/);
+  assert.match(help.result.usage, /start --role <worker\|scout\|reviewer>/);
   assert.match(help.result.usage, /--runtime <claude\|codex\|copilot\|opencode>/);
 });
 

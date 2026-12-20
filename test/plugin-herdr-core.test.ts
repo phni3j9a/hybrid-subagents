@@ -198,7 +198,7 @@ test("runtimeArgs prepends --no-daemon for Codex under herdr-core without duplic
   assert.equal(core.args[0], "--no-daemon");
   const already = runtimeArgs({ ...codex, args: ["--no-daemon"] }, "herdr-core");
   assert.equal(already.args.filter((arg) => arg === "--no-daemon").length, 1);
-  const claude = runtimeArgs(DEFAULT_ROLES.designer, "herdr-core");
+  const claude = runtimeArgs({ runtime: "claude", model: "claude-opus-5-5", effort: "xhigh", fast: false, args: [] }, "herdr-core");
   assert.equal(claude.args.includes("--no-daemon"), false);
   const opencode = runtimeArgs(DEFAULT_ROLES.worker, "herdr-core");
   assert.deepEqual(opencode.args, ["--standalone", "--auto"]);
@@ -300,8 +300,8 @@ test("herdr-core client detects startup dialogs on timeout, maps blocked errors,
       term.status = null;
       term.screen = "Do you trust the files in this folder?\n\n❯ 1. Yes, proceed\n  2. No, exit\n\nEnter to confirm · Esc to cancel";
     });
-    const pane = await client.paneSplit("t4", { direction: "right", cwd: "/repo", env: {}, name: "designer-1", command: ["claude"] });
-    await assert.rejects(client.agentStart("designer-1", "claude", pane.pane_id, [], 2000), (e: HyError) => e.code === "agent_not_ready");
+    const pane = await client.paneSplit("t4", { direction: "right", cwd: "/repo", env: {}, name: "worker-1", command: ["claude"] });
+    await assert.rejects(client.agentStart("worker-1", "claude", pane.pane_id, [], 2000), (e: HyError) => e.code === "agent_not_ready");
 
     // Blocked terminal.send maps to agent_blocked so Watcher retries.
     mock.setStatus(pane.pane_id, "blocked", "claude");

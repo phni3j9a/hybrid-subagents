@@ -47,18 +47,18 @@ async function finish(pane: string, name: string, text?: string): Promise<void> 
 
 test("completions reach Main as one notice when Main is idle, never while it works", async () => {
   const worker = await start(deps, { role: "worker", task: "a" });
-  const designer = await start(deps, { role: "designer", task: "b" });
+  const reviewer = await start(deps, { role: "reviewer", task: "b" });
   const scout = await start(deps, { role: "scout", task: "c" });
   await watcher.start();
   herdr.setStatus(worker.pane, "working");
-  herdr.setStatus(designer.pane, "working");
+  herdr.setStatus(reviewer.pane, "working");
   report("worker-1");
-  report("designer-1");
+  report("reviewer-1");
   herdr.setStatus(worker.pane, "idle");
-  herdr.setStatus(designer.pane, "done");
+  herdr.setStatus(reviewer.pane, "done");
   await settle();
   assert.deepEqual(mainPrompts(), [
-    `[hybrid-subagents] Notice for Main, not from the user: worker-1 completed; report: ${worker.report}. designer-1 completed; report: ${designer.report}. Still running: scout-1.`,
+    `[hybrid-subagents] Notice for Main, not from the user: worker-1 completed; report: ${worker.report}. reviewer-1 completed; report: ${reviewer.report}. Still running: scout-1.`,
   ]);
 
   herdr.setStatus(MAIN, "working");
@@ -142,12 +142,12 @@ test("a specialist pane that disappears is reported; one closed by Main is not",
 
 test("closing Main's pane closes every specialist and removes the state", async () => {
   const worker = await start(deps, { role: "worker", task: "a" });
-  const designer = await start(deps, { role: "designer", task: "b" });
+  const reviewer = await start(deps, { role: "reviewer", task: "b" });
   await watcher.start();
   await herdr.paneClose(MAIN);
   await settle();
   assert.equal(herdr.panes.has(worker.pane), false);
-  assert.equal(herdr.panes.has(designer.pane), false);
+  assert.equal(herdr.panes.has(reviewer.pane), false);
   assert.equal(existsSync(dir()), false);
   assert.deepEqual(stopped, ["Main pane closed"]);
 });

@@ -1,6 +1,6 @@
 ---
 name: hybrid-subagents
-description: Use Hybrid Subagents specialists in Pi for implementation, unfamiliar code exploration, optional independent review, and UI/UX design. Main retains planning, integration, and final decisions.
+description: Use Hybrid Subagents specialists in Pi for implementation (including UI), unfamiliar code exploration, and optional independent review. Main retains planning, UI/UX quality, final acceptance checks, integration, and final decisions.
 ---
 
 # Hybrid Subagents delegation policy
@@ -9,14 +9,13 @@ Act as Main using the currently selected Pi model and thinking level. Own the us
 
 ## Select a specialist
 
-- `hybrid-subagents.worker`: implementation, fixes, refactoring and relevant local investigation.
+- `hybrid-subagents.worker`: implementation (including UI), fixes, refactoring, relevant local investigation, automated tests, and preparing verification environments or captures.
 - `hybrid-subagents.scout`: read-only exploration when the relevant files are unknown, log analysis and web research. Use Scout for these cases, following OMP's routing rule.
-- `hybrid-subagents.reviewer`: independent detection of actionable, patch-introduced bugs. Review and re-review are entirely Main's decision.
-- `hybrid-subagents.designer`: UI/UX decisions that need visual judgment: design directions, mocks and visual specs, small visual-only changes, and checking rendered screens against a design.
+- `hybrid-subagents.reviewer`: independent detection of actionable, patch-introduced bugs (not subjective aesthetics). Review and re-review are entirely Main's decision.
 
 Choose the most specific specialist. Prefer one agent to investigate and implement a change; do not require a Scout handoff for work a Worker can investigate while editing. Do not introduce a separate Planner or mandatory review pipeline.
 
-The Designer usually runs the most expensive model, so keep its tasks to visual judgment. For new screens, redesigns and new platforms, have it first settle a mock or visual spec covering the states, sizes and interactions the implementer needs, and have the user approve it before implementation. Give the Worker implementation against an approved design or the existing design system, plus the non-visual parts of UI tasks: state, data and logic, app and build configuration, test and screenshot harnesses, CI, commits, pushes and PRs, and behavioral review findings. The Worker returns visual decisions the design leaves open instead of guessing. Skip the mock for small changes within the existing design system. When fidelity matters, have the Worker capture screenshots (recordings for motion) beside the design under matching conditions, and ask the Designer to compare them without building or using git; about two rounds usually suffice. When the visual artifact is itself the deliverable, such as a video, landing page or prototype, keep the Designer on it end to end and give only non-visual support to the Worker.
+Main owns UI/UX quality and final acceptance testing (assuming Main can inspect images directly). Give the Worker a concise visual/interaction direction and observable acceptance criteria upfront; for new screens, major redesigns, or new platforms, align on direction or a quick mock/prototype (delegated to Worker when helpful) with the user before full implementation, and skip mocks for small changes within the existing design system. Delegate UI, state, data, logic, automated tests, and verification setup (builds, runnable state, screenshots or recordings when helpful) together to the Worker. After integration, when user-visible behavior or UI matters, Main performs final acceptance checks in the browser, emulator, real device, or screenshots to verify both functionality and visual/UX quality, fixing tiny issues directly when briefing Worker would take longer or sending concise behavioral/visual diffs back to the Worker.
 
 If only `subagents_enable` is active, call `subagents_enable({})` when delegation is useful; this exposes the native `subagent` tool on the next request. Before first delegation, use native `subagent` list/capabilities to confirm the named agent is available. Use canonical `hybrid-subagents.*` names and the user's configured native models/thinking. The bundled choices are defaults; users may change each role through `/hybrid-subagents models`. Do not supply per-run model/thinking overrides, edit settings to bypass the user's selection, or substitute another role/model after failure, except for the configured backup below. Omit `timeoutMs`/`maxRuntimeMs` unless the user asks for one, so each role's 4-hour deadline applies. Report missing models/authentication and direct the user to `/hybrid-subagents models`. Existing retained children keep their original selection; start a new child to use a changed setting.
 
@@ -26,7 +25,7 @@ If a `hybrid-subagents.*` child fails because its model is unavailable (rate lim
 
 Give each child a self-contained goal, scope/files/non-goals, relevant context, constraints, shared interfaces, and observable acceptance criteria. Reference large inputs by path instead of copying them. Children own their assignment, not orchestration of the whole task.
 
-Parallelize independent work through pi-subagents' native launches/workflows. Give each shared editing area one integration owner; define interfaces before starting siblings. Avoid concurrent edits to the same file. Let a Worker or Designer run useful tests limited to its scope. Defer repository-wide builds, lint, formatting and integration tests until parallel edits have been combined; Main coordinates the necessary final verification. Avoid redundant validation.
+Parallelize independent work through pi-subagents' native launches/workflows. Give each shared editing area one integration owner; define interfaces before starting siblings. Avoid concurrent edits to the same file. Let a Worker run useful tests limited to its scope. Defer repository-wide builds, lint, formatting and integration tests until parallel edits have been combined; Main coordinates the necessary final verification. Avoid redundant validation.
 
 Keep results concise: changes/findings, relevant paths, verification performed and remaining limitations. For review, read the verdict and findings; require concrete triggers, affected code paths and impact.
 

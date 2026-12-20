@@ -24,7 +24,7 @@ herdr のタブ
 ┌────────────── 40% ──────────────┬──────────── 60% ────────────┐
 │ Main: claude / codex / copilot  │ worker-1   (codex  …)       │
 │   + hybrid-subagents プラグイン │─────────────────────────────│
-│     ・Skill hybrid-subagents（委任方針）│ designer-1 (claude …)       │
+│     ・Skill hybrid-subagents（委任方針）│ scout-1    (opencode …)     │
 │     ・Skill hybrid-subagents-models     │─────────────────────────────│
 │     ・ヘルパー hybrid-subagents.ts      │ reviewer-1 (codex  …)       │
 └─────────────────────────────────┴─────────────────────────────┘
@@ -40,13 +40,12 @@ herdr のタブ
 
 | 役割 | 担当 | 初期ランタイム | 初期モデル | 推論強度 |
 | --- | --- | --- | --- | --- |
-| worker | 実装・修正・周辺調査・局所テスト | codex | gpt-6-luna | max |
-| scout | 対象ファイルが不明なときの読み取り調査 | codex | gpt-6-luna | xhigh |
-| reviewer | 変更で入った具体的な不具合の検出 | codex | gpt-6.1-sol | high |
-| designer | UI/UXの設計と実装 | claude | claude-opus-5-5 | high |
+| worker | 実装（UIを含む）・修正・周辺調査・自動テスト・検証準備 | opencode | opencode-go/deepseek-v4.1-flash-fast | max |
+| scout | 対象ファイルが不明なときの読み取り調査・ログ解析・Web調査 | opencode | opencode-go/muse-ember-1.1 | xhigh |
+| reviewer | 変更で入った具体的な不具合の検出 | codex | gpt-6.3-astra | high |
 
-- Pi版と同じ初期値です。相談時点では「Codex CLIの推論強度はxhighが上限」としてWorkerをxhighにしていましたが、これは誤りでした。Codex 0.164のモデル一覧では、gpt-6-lunaが `max` まで、gpt-6.1-solが `ultra` まで対応しているため、Pi版と同じ `max` に戻しています。
-- どの役割にも、どのランタイム（claude / codex / copilot）・どのモデルでも割り当てられます。
+- Pi版と同じ初期値です。UI/UX品質担保と最終受け入れ確認はMainが担います。
+- どの役割にも、どのランタイム（claude / codex / copilot / opencode）・どのモデルでも割り当てられます。
 - Fastは初期状態で全役割offです。
 - Scout・Reviewerが編集しないのはPi版と同じく役割指示によるもので、起動フラグでは制限しません。
 
@@ -64,7 +63,7 @@ plugins/hybrid-subagents/
   skills/hybrid-subagents/
     SKILL.md                           共通の委任方針とバックエンド判別
     references/{t3-code,herdr}.md      バックエンド固有手順
-    roles/{worker,scout,reviewer,designer}.md
+    roles/{worker,scout,reviewer}.md
     scripts/hybrid-subagents.ts                ヘルパー（エントリポイント）
     scripts/lib/*.ts                   ヘルパーの内部モジュール
   skills/hybrid-subagents-models/SKILL.md      役割ごとのモデル設定
@@ -103,8 +102,8 @@ plugins/hybrid-subagents/
 ```json
 {
   "roles": {
-    "worker":   { "runtime": "codex",  "model": "gpt-6-luna",      "effort": "max",   "fast": false, "args": [] },
-    "designer": { "runtime": "claude", "model": "claude-opus-5-5", "effort": "high" }
+    "worker":   { "runtime": "opencode", "model": "opencode-go/deepseek-v4.1-flash-fast", "effort": "max",   "fast": false, "args": [] },
+    "reviewer": { "runtime": "claude",   "model": "claude-opus-5-5",                      "effort": "xhigh" }
   }
 }
 ```
@@ -216,7 +215,7 @@ Mainへの通知の届け方:
 
 - Mainが待機状態（idle / done）のときだけ届けます。Mainが作業中や入力待ちの間は保留し、作業の途中に割り込むことはしません。
 - 予約した通知は、短い時間（約1.5秒）待ってから1つにまとめ、`herdr agent prompt <MainのペインID> "…"` で送ります。
-- 形式は1行です。例: `[hybrid-subagents] worker-1 completed: <report path> | running: designer-1`
+- 形式は1行です。例: `[hybrid-subagents] worker-1 completed: <report path> | running: scout-1`
 - 既知の制約: ユーザーがMainの入力欄に何か書いている途中だと、その文字列に通知がつながって送信される恐れがあります。v1では「Mainが待機状態のときだけ送る」対策にとどめます。
 
 Mainが終了したら（`pane.exited`／`pane.closed`、またはMainのエージェントが検出されなくなったら）、見張り役が子をすべて閉じ、実行用ディレクトリを削除して終了します。子が1つも残っていない状態になったときも、見張り役は終了します。
@@ -231,8 +230,8 @@ Mainが終了したら（`pane.exited`／`pane.closed`、またはMainのエー�
 
 ## 12. 報告の形式
 
-- worker / scout / designer / reviewer: 全役割が `report.md` に軽量なMarkdownで書きます。Pi版の役割定義を引き継いでいます。
-  - worker / scout / designer: 変更内容や調査結果、関係するファイルのパス、実施した検証とまだ必要な検証、残っている制約
+- worker / scout / reviewer: 全役割が `report.md` に軽量なMarkdownで書きます。Pi版の役割定義を引き継いでいます。
+  - worker / scout: 変更内容や調査結果、関係するファイルのパス、実施した検証とまだ必要な検証、残っている制約
   - reviewer: `Verdict: correct | incorrect`、`Summary`、`Findings`（`[P0|P1|P2|P3]` タイトルと対象ファイル・行範囲・1段落の説明、指摘なしなら `Findings: none`）
 - 役割の指示には、どの役割にも次の内容を入れます。
   - 対話的な質問はしないこと

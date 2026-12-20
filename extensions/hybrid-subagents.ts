@@ -72,7 +72,7 @@ export default function hybridSubagents(pi: ExtensionAPI): void {
           await backupCommand(trimmed.slice(6), ctx);
           return;
         }
-        if (trimmed) { ctx.ui.notify("Usage: /hybrid-subagents [models [worker|scout|reviewer|designer|reset] | backup [worker|scout|reviewer|designer]]", "error"); return; }
+        if (trimmed) { ctx.ui.notify("Usage: /hybrid-subagents [models [worker|scout|reviewer|reset] | backup [worker|scout|reviewer]]", "error"); return; }
         const { mapping, issues } = await diagnostics(ctx);
         ctx.ui.notify([...mapping, "", ...(issues.length ? issues : ["Model registry and authentication configuration ready. Live provider access is checked when each child runs."])].join("\n"), issues.length ? "warning" : "info");
       } catch (error) { ctx.ui.notify(error instanceof Error ? error.message : String(error), "error"); }

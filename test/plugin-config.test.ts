@@ -28,7 +28,7 @@ test("defaults match the Pi package roles, models and effort levels", () => {
   assert.deepEqual(config.roles, DEFAULT_ROLES);
   assert.deepEqual(
     Object.fromEntries(Object.entries(DEFAULT_ROLES).map(([name, role]) => [name, `${role.runtime}/${role.model}:${role.effort}`])),
-    { worker: "opencode/opencode-go/deepseek-v4.1-flash-fast:max", scout: "opencode/opencode-go/muse-ember-1.1:xhigh", reviewer: "codex/gpt-6.3-astra:high", designer: "claude/claude-opus-5-5:xhigh" },
+    { worker: "opencode/opencode-go/deepseek-v4.1-flash-fast:max", scout: "opencode/opencode-go/muse-ember-1.1:xhigh", reviewer: "codex/gpt-6.3-astra:high" },
   );
   assert.equal(config.sources.worker.model, "default");
   assert.deepEqual(config.errors, []);
@@ -50,7 +50,7 @@ test("invalid files and runtime/effort combinations are reported precisely", () 
   assert.throws(() => loadConfig(nested, env), /roles\.worker\.fast must be true or false/);
   write(userFile, { roles: { worker: { args: ["ok", "bad\nline"] } } });
   assert.throws(() => loadConfig(nested, env), /control characters/);
-  write(userFile, { roles: { designer: { runtime: "claude", effort: "ultra" } } });
+  write(userFile, { roles: { worker: { runtime: "claude", model: "claude-opus-5-5", effort: "ultra" } } });
   assert.match(loadConfig(nested, env).errors.join(" "), /claude does not accept effort "ultra"/);
   write(userFile, { roles: { worker: { model: "deepseek-v4.1-flash-fast" } } });
   assert.match(loadConfig(nested, env).errors.join(" "), /opencode model must be provider\/model/);
@@ -62,8 +62,8 @@ test("invalid files and runtime/effort combinations are reported precisely", () 
 
 test("config set saves a whole role, keeps unrelated content, and reports project shadowing", () => {
   write(userFile, { note: "keep", roles: { scout: { model: "opencode-go/muse-ember-1.1" } } });
-  write(projectFile, { roles: { designer: { model: "claude-sonnet-5" } } });
-  const saved = configSet(nested, env, "designer", { runtime: "copilot", model: "claude-opus-5-5", effort: "max", fast: "on", scope: "user" });
+  write(projectFile, { roles: { reviewer: { model: "claude-sonnet-5" } } });
+  const saved = configSet(nested, env, "reviewer", { runtime: "copilot", model: "claude-opus-5-5", effort: "max", fast: "on", scope: "user" });
   assert.equal(saved.file, userFile);
   // Copilot has no Fast mode, so it is saved off.
   assert.deepEqual(saved.saved, { runtime: "copilot", model: "claude-opus-5-5", effort: "max", fast: false, args: [] });

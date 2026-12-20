@@ -1,6 +1,6 @@
 ---
 name: hybrid-subagents-models
-description: Show or change which provider/CLI, model and options each Hybrid Subagents role (worker, scout, reviewer, designer) uses in T3 Code or herdr/herdr-core. Use when the user asks to view, change or reset Hybrid Subagents models or settings.
+description: Show or change which provider/CLI, model and options each Hybrid Subagents role (worker, scout, reviewer) uses in T3 Code or herdr/herdr-core. Use when the user asks to view, change or reset Hybrid Subagents models or settings.
 ---
 
 # Hybrid Subagents model settings
