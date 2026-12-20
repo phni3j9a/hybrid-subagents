@@ -1,7 +1,7 @@
 {
   "name": "hybrid-subagents",
   "displayName": "Hybrid Subagents",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Role-based, multi-provider specialists (worker, scout, reviewer) for T3 Code and herdr/herdr-core.",
   "author": { "name": "phni3j9a" },
   "homepage": "https://github.com/phni3j9a/hybrid-subagents",
