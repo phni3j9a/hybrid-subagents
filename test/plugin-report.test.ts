@@ -54,13 +54,13 @@ test("recognized startup dialogs are accepted one key at a time; unknown screens
 test("notices are one line, list running specialists and are marked as not from the user", () => {
   const text = formatNotices([
     { kind: "completed", name: "worker-1", report: "/s/worker-1/report.md" },
-    { kind: "needs_input", name: "designer-1", screen: "Pick a color\n❯ 1. Blue" },
+    { kind: "needs_input", name: "worker-2", screen: "Pick a color\n❯ 1. Blue" },
     { kind: "no_report", name: "reviewer-1", report: "/s/reviewer-1/report.md" },
   ], ["scout-1"]);
   assert.ok(!hasControlChars(text));
   assert.match(text, /^\[hybrid-subagents\] Notice for Main, not from the user:/);
   assert.match(text, /worker-1 completed; report: \/s\/worker-1\/report\.md\./);
-  assert.match(text, /designer-1 needs input in its pane: "Pick a color ❯ 1\. Blue"\./);
+  assert.match(text, /worker-2 needs input in its pane: "Pick a color ❯ 1\. Blue"\./);
   assert.match(text, /reviewer-1 stopped without a report/);
   assert.match(text, /Still running: scout-1\.$/);
 });

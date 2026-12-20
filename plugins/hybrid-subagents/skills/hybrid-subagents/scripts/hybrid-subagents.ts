@@ -16,9 +16,9 @@ import { Watcher } from "./lib/watcher.ts";
 
 const USAGE = `Usage: node hybrid-subagents.ts <command>
 
-  t3 prepare --role <worker|scout|reviewer|designer> [--isolation <shared|worktree>]
+  t3 prepare --role <worker|scout|reviewer> [--isolation <shared|worktree>]
              [--title <title>] [--cwd <dir>]    task on stdin
-  start --role <worker|scout|reviewer|designer> [--name <name>] [--cwd <dir>]   task on stdin
+  start --role <worker|scout|reviewer> [--name <name>] [--cwd <dir>]   task on stdin
   send <name>                                    follow-up message on stdin
   close <name> | close --all
   list

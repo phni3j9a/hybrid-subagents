@@ -5,7 +5,7 @@ import { configuredBackup, configuredFast, configuredSelection, saveBackup, save
 
 const FAST_CHOICES = ["Off — standard service tier", "On — priority service tier (faster, higher usage/cost)"];
 
-const USAGE = "/hybrid-subagents models [worker|scout|reviewer|designer|reset]";
+const USAGE = "/hybrid-subagents models [worker|scout|reviewer|reset]";
 
 async function chooseScope(ctx: ExtensionCommandContext): Promise<SettingsScope | undefined> {
   const choices = ["User — all projects", ...(ctx.isProjectTrusted() ? ["Project — this project only"] : [])];
@@ -88,7 +88,7 @@ export async function modelCommand(args: string, ctx: ExtensionCommandContext): 
 export async function backupCommand(args: string, ctx: ExtensionCommandContext): Promise<void> {
   if (!ctx.hasUI) { ctx.ui.notify("Model selection requires an interactive or dialog-capable RPC client. Configure backupModels in hybrid-subagents.json for headless use.", "warning"); return; }
   const parts = args.trim().split(/\s+/).filter(Boolean);
-  const usage = "/hybrid-subagents backup [worker|scout|reviewer|designer]";
+  const usage = "/hybrid-subagents backup [worker|scout|reviewer]";
   if (parts.length > 1) { ctx.ui.notify(`Usage: ${usage}`, "error"); return; }
   let name = parts[0]?.startsWith("hybrid-subagents.") ? parts[0] : parts[0] ? `hybrid-subagents.${parts[0]}` : undefined;
   if (name && !isRole(name)) { ctx.ui.notify(`Unknown role. Usage: ${usage}`, "error"); return; }
@@ -126,7 +126,7 @@ export async function backupCommand(args: string, ctx: ExtensionCommandContext):
 }
 
 export function modelCompletions(prefix: string): { value: string; label: string }[] | null {
-  const values = ["models", "backup", ...["worker", "scout", "reviewer", "designer", "reset"].map((name) => `models ${name}`), ...["worker", "scout", "reviewer", "designer"].map((name) => `backup ${name}`)]
+  const values = ["models", "backup", ...["worker", "scout", "reviewer", "reset"].map((name) => `models ${name}`), ...["worker", "scout", "reviewer"].map((name) => `backup ${name}`)]
     .filter((value) => value.startsWith(prefix));
   return values.length ? values.map((value) => ({ value, label: value })) : null;
 }

@@ -27,12 +27,12 @@ and observable acceptance criteria. Reference large inputs by path.
 EOF
 ```
 
-- Roles: `worker`, `scout`, `reviewer`, `designer`.
+- Roles: `worker`, `scout`, `reviewer`.
 - OpenCode targets keep the `provider/model` form in `model` (for example `opencode-go/deepseek-v4.1-flash-fast`) and pass the variant in `options` (for example `{"variant":"max"}`). If `provider` or `driver` is `opencode`, a model without `provider/model` form is rejected; a model-only override needs an explicit provider (for example `provider: "codex"` with `gpt-6.1-sol`).
 - Isolation: defaults to `shared` (shared workspace; split file ownership when running siblings in parallel). Pass `--isolation worktree` only when you want an isolated checkout/branch/PR for that child. Never create a child's worktree in the shell.
 - Optional `--title "..."` sets a concise title for the child thread.
 
-`t3 prepare` returns JSON containing `target` (`providerInstanceId`, optional `driverKind`, `model`, `options`), `delegateRole` (`implementation`, `research`, `review`, `design`), `isolation` and `task` (the role prompt + your task + Markdown finish instructions).
+`t3 prepare` returns JSON containing `target` (`providerInstanceId`, optional `driverKind`, `model`, `options`), `delegateRole` (`implementation`, `research`, `review`), `isolation` and `task` (the role prompt + your task + Markdown finish instructions).
 
 Check `target.providerInstanceId` and `target.model` against `orchestrator_capabilities` (if a provider has `omittedModels`, pass `search` only when needed). If the configured provider or model is disabled or unavailable, report that to the user and point them to the `hybrid-subagents-models` skill—never silently switch to another provider/model or fall back to native subagent tools.
 

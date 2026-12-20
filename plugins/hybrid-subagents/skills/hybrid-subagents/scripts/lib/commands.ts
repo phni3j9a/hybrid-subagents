@@ -362,14 +362,13 @@ export function configReset(cwd: string, env: NodeJS.ProcessEnv, options: { scop
   return { reset: names, file, defaults: Object.fromEntries(names.map((name) => [name, DEFAULT_ROLES[name]])) };
 }
 
-export type T3DelegateRole = "implementation" | "research" | "review" | "design";
+export type T3DelegateRole = "implementation" | "research" | "review";
 export type T3Isolation = "shared" | "worktree";
 
 export const T3_DELEGATE_ROLES: Record<RoleName, T3DelegateRole> = {
   worker: "implementation",
   scout: "research",
   reviewer: "review",
-  designer: "design",
 };
 
 export function detectT3Env(env: NodeJS.ProcessEnv): boolean {

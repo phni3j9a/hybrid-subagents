@@ -33,6 +33,7 @@ const ON = "On — priority service tier (faster, higher usage/cost)";
 
 const models = [
   ...defaultRoleModels(),
+  getModels("anthropic").find((model) => model.id === "claude-opus-5-5")!,
   getModels("openai-codex").find((model) => model.id === "gpt-6.1-sol")!,
   getModels("openai").find((model) => !model.reasoning)!,
 ].filter((model, index, all) => all.findIndex((item) => item.provider === model.provider && item.id === model.id) === index);
@@ -73,7 +74,7 @@ test("role picker saves a different model and lower thinking to native settings,
 test("top-level menu shows effective choices and edits the selected role", async () => {
   const h = ui(["scout — opencode-go/muse-ember-1.1:xhigh", "anthropic", "claude-opus-5-5", "high", "User — all projects"]);
   await modelCommand("", h.ctx);
-  assert.equal(h.dialogs[0].options.length, 4);
+  assert.equal(h.dialogs[0].options.length, 3);
   assert.equal(modelSpec(await configuredSelection("hybrid-subagents.scout", h.ctx)), "anthropic/claude-opus-5-5:high");
 });
 

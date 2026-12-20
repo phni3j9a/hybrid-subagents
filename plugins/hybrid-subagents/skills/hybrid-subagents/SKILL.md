@@ -1,6 +1,6 @@
 ---
 name: hybrid-subagents
-description: Delegate investigation, implementation, UI/UX design and independent bug review to role-based, multi-provider Hybrid Subagents specialists (worker, scout, reviewer, designer) in T3 Code via delegate_task or in herdr/herdr-core panes. Use for non-trivial coding tasks when delegation helps, and whenever a [hybrid-subagents] notice arrives.
+description: Delegate investigation, implementation (including UI) and independent bug review to role-based, multi-provider Hybrid Subagents specialists (worker, scout, reviewer) in T3 Code via delegate_task or in herdr/herdr-core panes. Use for non-trivial coding tasks when delegation helps, and whenever a [hybrid-subagents] notice arrives.
 ---
 
 # Hybrid Subagents delegation policy
@@ -16,14 +16,13 @@ Act as Main. Own the user conversation, planning, delegation, integration, and f
 
 ## Select a specialist
 
-- `worker`: implementation, fixes, refactoring and relevant local investigation.
+- `worker`: implementation (including UI), fixes, refactoring, relevant local investigation, automated tests, and preparing verification environments or captures.
 - `scout`: read-only exploration when the relevant files are unknown, log analysis and web research. Use Scout for these cases.
-- `reviewer`: independent detection of actionable, patch-introduced bugs. Review and re-review are entirely Main's decision.
-- `designer`: UI/UX decisions that need visual judgment: design directions, mocks and visual specs, small visual-only changes, and checking rendered screens against a design.
+- `reviewer`: independent detection of actionable, patch-introduced bugs (not subjective aesthetics). Review and re-review are entirely Main's decision.
 
 Choose the most specific specialist. Prefer one agent to investigate and implement a change; do not require a Scout handoff for work a Worker can investigate while editing. Do not introduce a separate Planner or mandatory review pipeline.
 
-The Designer usually runs the most expensive model, so keep its tasks to visual judgment. For new screens, redesigns and new platforms, have it first settle a mock or visual spec covering the states, sizes and interactions the implementer needs, and have the user approve it before implementation. Give the Worker implementation against an approved design or the existing design system, plus the non-visual parts of UI tasks: state, data and logic, app and build configuration, test and screenshot harnesses, CI, commits, pushes and PRs, and behavioral review findings. The Worker reports visual decisions the design leaves open instead of guessing. Skip the mock for small changes within the existing design system. When fidelity matters, have the Worker capture screenshots (recordings for motion) beside the design under matching conditions, and ask the Designer to compare them without building or using git; about two rounds usually suffice. When the visual artifact is itself the deliverable, such as a video, landing page or prototype, keep the Designer on it end to end and give only non-visual support to the Worker.
+Main owns UI/UX quality and final acceptance testing (assuming Main can inspect images directly). Give the Worker a concise visual/interaction direction and observable acceptance criteria upfront; for new screens, major redesigns, or new platforms, align on direction or a quick mock/prototype (delegated to Worker when helpful) with the user before full implementation, and skip mocks for small changes within the existing design system. Delegate UI, state, data, logic, automated tests, and verification setup (builds, runnable state, screenshots or recordings when helpful) together to the Worker. After integration, when user-visible behavior or UI matters, Main performs final acceptance checks in the browser, emulator, real device, or screenshots to verify both functionality and visual/UX quality, fixing tiny issues directly when briefing Worker would take longer or sending concise behavioral/visual diffs back to the Worker.
 
 Respect the user's configured provider/CLI, model and options for each role; never override them per run or silently substitute another role, model or tool after a failure. Report configuration, availability or authentication problems and direct the user to the `hybrid-subagents-models` skill.
 
@@ -31,7 +30,7 @@ Respect the user's configured provider/CLI, model and options for each role; nev
 
 Give each child a self-contained goal, scope/files/non-goals, relevant context, constraints, shared interfaces, and observable acceptance criteria. Reference large inputs by path. Children never see your conversation and own only their assignment, not orchestration of the whole task.
 
-Parallelize independent work by starting several specialists. Give each shared editing area one integration owner; define interfaces before starting siblings. Avoid concurrent edits to the same file. Let a Worker or Designer run useful tests limited to its scope. Defer repository-wide builds, lint, formatting and integration tests until parallel edits have been combined; Main coordinates the necessary final verification. Avoid redundant validation.
+Parallelize independent work by starting several specialists. Give each shared editing area one integration owner; define interfaces before starting siblings. Avoid concurrent edits to the same file. Let a Worker run useful tests limited to its scope. Defer repository-wide builds, lint, formatting and integration tests until parallel edits have been combined; Main coordinates the necessary final verification. Avoid redundant validation.
 
 For review, name the base revision and intended diff. Read the lightweight Markdown review (`Verdict`, `Summary`, `Findings`) and require concrete triggers, affected code paths and impact.
 

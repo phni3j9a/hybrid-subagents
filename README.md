@@ -2,25 +2,24 @@
 
 役割ごとに異なるモデル・プロバイダーを組み合わせて使う専門Agent集です。Pi向けパッケージ **`pi-hybrid-subagents`** と、T3 Code・herdr・herdr-coreで使うプラグイン **`hybrid-subagents`**（下記「T3 Code版」「herdr版」）を提供します。
 
-Pi版は、通常のPiをMainにして、4種類の専門Agentを必要に応じて使い分ける軽量パッケージです。OMPの委任・レビュー方針を参考にし、起動、並列実行、結果回収、セッション継続はパッケージに同梱した **pi-subagents** に任せます。
+Pi版は、通常のPiをMainにして、3種類の専門Agentを必要に応じて使い分ける軽量パッケージです。OMPの委任・レビュー方針を参考にし、起動、並列実行、結果回収、セッション継続はパッケージに同梱した **pi-subagents** に任せます。
 
 旧称はHyAgentsです。v0.6.0で、コマンド（`/hyagents` → `/hybrid-subagents`）、Agent名（`hyagents.*` → `hybrid-subagents.*`）、Skill名、バックアップの設定ファイル（`hyagents.json` → `hybrid-subagents.json`）、herdr版のSkill名と環境変数（`HYAGENTS_*` → `HYBRID_SUBAGENTS_*`）を正式名称に統一しました。旧名の設定は読みません。更新時は `subagents.agentOverrides` のキーと設定ファイル名、`backupModels` のキーを手動で新しい名前に書き換え、新しい子Agentを開始してください。Fastの旧独自設定については下記の更新時の注意を参照してください。
 
 ## Agent構成
 
-以下は**初期値**です。4役割のモデル・Thinking・Fastモードは `/hybrid-subagents models` で変更できます。Fastモードの初期値は全役割でoffです。
+以下は**初期値**です。3役割のモデル・Thinking・Fastモードは `/hybrid-subagents models` で変更できます。Fastモードの初期値は全役割でoffです。
 
 | Agent | PiのモデルID | Thinking | 担当 |
 | --- | --- | --- | --- |
-| Main | Piで選択中のモデル | 現在の設定 | 対話、計画、委任、統合、最終判断 |
-| `hybrid-subagents.worker` | `opencode-go/deepseek-v4.1-flash-fast` | `max` | 実装、修正、周辺調査、局所テスト |
+| Main | Piで選択中のモデル | 現在の設定 | 対話、計画、UI/UX品質担保・最終受け入れ確認、委任、統合、最終判断 |
+| `hybrid-subagents.worker` | `opencode-go/deepseek-v4.1-flash-fast` | `max` | 実装（UIを含む）、修正、周辺調査、自動テスト・検証準備 |
 | `hybrid-subagents.scout` | `opencode-go/muse-ember-1.1` | `xhigh` | 対象ファイルが不明な読み取り探索、ログ解析、Web調査 |
 | `hybrid-subagents.reviewer` | `openai-codex/gpt-6.3-astra` | `high` | 変更によって導入された具体的な不具合の検出 |
-| `hybrid-subagents.designer` | `anthropic/claude-opus-5-5` | `xhigh` | 見た目の判断（デザイン案・モック・見た目の仕様、見た目だけの小さな変更、画面とデザインの見比べ） |
 
 各Agentの実行時間の上限は4時間です（pi-subagentsの初期値は30分）。CI待ちなどの長い作業でも打ち切られにくくするためで、Mainは起動時に上限を指定しません。役割ごとに変える場合は `subagents.agentOverrides` に `timeoutMs`（ミリ秒）を設定します。
 
-初期設定ではWorkerとScoutは `opencode-go`、Reviewerは `openai-codex`、Designerは `anthropic` を使用します。ユーザーが別のPiプロバイダー／モデルを選択できます。`opencode-go` のモデルはPiのモデルカタログ（ライブの `models-store.json` または `models.json`）に含まれている必要があります。下記のバックアップモデルを登録した場合を除き、暗黙の切り替えは行いません。
+初期設定ではWorkerとScoutは `opencode-go`、Reviewerは `openai-codex` を使用します。ユーザーが別のPiプロバイダー／モデルを選択できます。`opencode-go` のモデルはPiのモデルカタログ（ライブの `models-store.json` または `models.json`）に含まれている必要があります。下記のバックアップモデルを登録した場合を除き、暗黙の切り替えは行いません。
 
 ## インストール
 
@@ -53,7 +52,7 @@ pi remove git:github.com/phni3j9a/HyAgents
 pi install npm:pi-hybrid-subagents
 ```
 
-起動中なら `/reload`、そうでなければ通常どおり `pi` を起動します。**毎回 `/hybrid-subagents` やSkillを呼び出す必要はありません。** 4つのAgentはパッケージのmanifestから発見され、Mainへ委任方針が自動適用されます。
+起動中なら `/reload`、そうでなければ通常どおり `pi` を起動します。**毎回 `/hybrid-subagents` やSkillを呼び出す必要はありません。** 3つのAgentはパッケージのmanifestから発見され、Mainへ委任方針が自動適用されます。
 
 同梱したpi-subagentsの拡張（`subagent` ツール・スラッシュコマンド）、Skill（`pi-subagents`、`council-mode`）、プロンプトは、Hybrid Subagentsのmanifestから読み込まれます。Hybrid Subagentsの設定処理も同じコピーを使うため、実際に動く版と常に一致します。pi-subagentsを新しい版へ更新するには、それを同梱したHybrid Subagentsのリリースを待ち、`pi update npm:pi-hybrid-subagents` してください。
 
@@ -80,28 +79,25 @@ pi install npm:pi-hybrid-subagents
 この変更をレビューしてください。
 ```
 
-Mainは自分のコンテキストを節約するため、調査・実装・ログ解析・Web調査を原則として委任し、計画・判断・統合とユーザー対応を受け持ちます。依頼文を書くより早く済む小さな作業は直接処理します。ファイルが不明な読み取り探索・ログ解析・Web調査はScout、調査から編集まで一続きの仕事はWorker、見た目の判断はDesignerへ委任します。Reviewerの起動と再レビューはMainの完全裁量です。
+Mainは自分のコンテキストを節約するため、調査・実装・ログ解析・Web調査を原則として委任し、計画・UI/UX品質担保・最終受け入れ確認・統合とユーザー対応を受け持ちます。依頼文を書くより早く済む小さな作業は直接処理します。ファイルが不明な読み取り探索・ログ解析・Web調査はScout、UIを含む調査から編集・自動テストまで一続きの仕事はWorkerへ委任します。Reviewerの起動と再レビューはMainの完全裁量です。
 
-Designerには最も高価なモデルを割り当てる想定のため、UIの作業は次のように分けます。
+UI/UX品質の担保と最終受け入れ確認（実機・エミュレータ・ブラウザ・スクリーンショット確認）は、画像を確認できる前提でMainが受け持ちます。
 
-- 新しい画面・大きな作り直し・新しいプラットフォーム: Designerがモックか見た目の仕様（状態・画面幅・操作を含む）を作り、ユーザーの承認後にWorkerが実装します。
-- 既存のデザインの範囲の小さな変更: モックを作らずにWorkerが実装します。見た目だけの小さな選択はDesignerが直接実装してもかまいません。
-- 状態・データ・ロジック、アプリやビルドの設定、テストや撮影の仕組み、CI、commit・push・PR、挙動に関するレビュー指摘: Workerが担当します。
-- Workerは、デザインで決まっていない見た目の判断を自分で決めずにMainへ返します。
-- モックとの一致が重要な場合: Workerがデザインと同じ条件で撮影して並べ（動きは録画）、Designerがビルドやgitを使わずに見比べて差分を返します。目安は2往復までです。
-- 動画・LP・試作など、見た目そのものが成果物の場合: Designerが通しで担当し、見た目以外の補助だけをWorkerに回します。
-- Designerは依頼文で指示されない限り、commit・push・PR・CIをMainに任せます。
+- 新しい画面・大きな作り直し・新しいプラットフォーム: Mainが方向性と受け入れ条件を整理し、必要に応じてWorkerにモックや試作を作らせてユーザーの承認を取ってから本実装へ進みます。既存のデザインの範囲の小さな変更ではモックを省略します。
+- UI・状態・データ・ロジック、アプリやビルドの設定、単体・結合・自動E2Eテスト、確認用の起動状態やスクリーンショット・録画・再現手順の準備、CI、commit・push・PR、レビュー指摘への対応: Workerが一貫して担当します。
+- Workerは、既存のデザインシステムやMainの方針に沿った日常的な見た目の調整（余白・配置・レスポンシブ・アクセシビリティ・読み込み/空/エラー状態など）を自律的に判断し、ブランド方針や主要フローに関わる大きな判断だけをMainへ返します。
+- 統合後、ユーザーに見える挙動やUIが重要な変更では、Mainが実機・エミュレータ・ブラウザ・スクリーンショットで最終受け入れ確認を行い、機能と見た目の両方を判定します。小さな修正はMainが直接直してよく、まとまった修正は具体的な挙動や見た目の差分を絞ってWorkerへ返します。
 
 - 並列作業ではファイルの担当と共有インターフェースを先に決めます。
-- Worker／Designerは担当範囲の小さなテストを実行できます。
-- Worker／Designerは依頼文を担当指示のすべてとして扱い、担当範囲の確認だけのためにMainへ質問しません。
-- 全体Build・Lint・Formatter・結合テストは、並列編集の統合後にMainが調整します。
-- Reviewerは証拠のある新規不具合だけを報告し、原則として編集しません。
-- Planner専用Agent、必須レビュー、合格までの反復、指摘台帳、独自Checkpointはありません。
+- Workerは担当範囲の小さなテストを実行できます。
+- Workerは依頼文を担当指示のすべてとして扱い、担当範囲の確認だけのためにMainへ質問しません。
+- 全体Build・Lint・Formatter・結合テストおよび最終受け入れ確認は、並列編集の統合後にMainが調整・実施します。
+- Reviewerは証拠のある新規不具合だけを報告し（主観的な見た目の好みは対象外）、原則として編集しません。
+- Planner専用Agent、必須レビュー、強制的な受け入れループ、指摘台帳、独自Checkpointはありません。
 
-Pi版のScout／Reviewerは `acceptanceRole: read-only` を指定しています。pi-subagentsの既定の受け入れレベルは `none` になり、Markdownの回答に `acceptance-report` JSONを要求しません。Worker／Designerは非同期・動的実行時に必須レビューが自動で付くのを避けるため、`acceptanceRole` を指定しません。
+Pi版のScout／Reviewerは `acceptanceRole: read-only` を指定しています。pi-subagentsの既定の受け入れレベルは `none` になり、Markdownの回答に `acceptance-report` JSONを要求しません。Workerは非同期・動的実行時に必須レビューが自動で付くのを避けるため、`acceptanceRole` を指定しません。
 
-`read-only` はツール権限を制限しません。Scout／Reviewerの非編集方針はプロンプトによる役割定義です。4つのAgentには独自のツール許可リスト・禁止リストを設定しておらず、Pi／OS／既存Extensionの権限設定はそのまま適用されます。
+`read-only` はツール権限を制限しません。Scout／Reviewerの非編集方針はプロンプトによる役割定義です。3つのAgentには独自のツール許可リスト・禁止リストを設定しておらず、Pi／OS／既存Extensionの権限設定はそのまま適用されます。
 
 ScoutのWeb調査には、pi-web-accessなどWebツールを提供するExtensionが別途必要です。pi-subagentsの仕様で、親に導入しただけのExtensionはバックグラウンドの子（初期値）にだけ読み込まれます。フォアグラウンドのScoutで使うには、Agent定義の `extensions` に明示する必要があります。
 
@@ -112,11 +108,10 @@ ScoutのWeb調査には、pi-web-accessなどWebツールを提供するExtensio
 /hybrid-subagents models worker
 /hybrid-subagents models scout
 /hybrid-subagents models reviewer
-/hybrid-subagents models designer
 /hybrid-subagents models reset
 ```
 
-引数なしの `models` は4役割の現在の設定を表示します（Fast有効時は末尾に `fast`）。役割を選んだ後、**プロバイダー → モデル → Thinking → Fast（legacyの `openai-codex` のみ） → 保存先**の順に選択します。`models worker` などではその役割の設定を直接開きます。途中でEscなどでキャンセルすると保存しません。
+引数なしの `models` は3役割の現在の設定を表示します（Fast有効時は末尾に `fast`）。役割を選んだ後、**プロバイダー → モデル → Thinking → Fast（legacyの `openai-codex` のみ） → 保存先**の順に選択します。`models worker` などではその役割の設定を直接開きます。途中でEscなどでキャンセルすると保存しません。
 
 - モデル候補はPiで認証設定済みのプロバイダーの登録モデルです。実際の利用権限・利用枠は起動時に確認されます。
 - Thinkingには、そのモデルが対応する値だけを表示します。推論非対応モデルは `off` です。
@@ -124,7 +119,7 @@ ScoutのWeb調査には、pi-web-accessなどWebツールを提供するExtensio
 - プロジェクト設定が優先されます。ユーザー共通設定を変更してもプロジェクト設定が優先される場合は、その旨と実効値を表示します。
 - 保存後、**新しく起動する子Agentから反映**されます。設定変更のたびに `/reload` を実行する必要はありません。ほかのPiプロセスの表示は再読込まで古い場合があります。
 - 実行中の子Agentは変更しません。保持セッションの再開はpi-subagents標準の動作に従います。新設定を使うには新しい子Agentを開始してください。
-- `reset` は保存先を選んで確認した後、4役割のモデル・Thinkingを上表の初期値に戻し、Fastをoffにします。他の設定は維持します。
+- `reset` は保存先を選んで確認した後、3役割のモデル・Thinkingを上表の初期値に戻し、Fastをoffにします。他の設定は維持します。
 
 ### Fastモード
 
@@ -225,7 +220,6 @@ Findings:
 | worker | `implementation` | `opencode` | `opencode-go/deepseek-v4.1-flash-fast` | `{"variant":"max"}` |
 | scout | `research` | `opencode` | `opencode-go/muse-ember-1.1` | `{"variant":"xhigh"}` |
 | reviewer | `review` | `codex` | `gpt-6.3-astra` | `{"reasoningEffort":"high"}` |
-| designer | `design` | `claudeAgent` | `claude-opus-5-5` | `{"effort":"xhigh"}` |
 
 `provider` には T3 Code の `orchestrator_capabilities` で `canRunChildTask: true` となる任意の `providerInstanceId`（`codex`, `claudeAgent`, `antigravity`, `opencode`, `pi` やカスタムインスタンス）を割り当てられます。OpenCode の `model` は `provider/model` 形式で指定し、推論強度は `options.variant` に渡します。`provider` または `driver` が `opencode` の役割で `model` だけを上書きする場合は、`provider`（または `driver`）も明示してください（例: `provider: "codex"` と `model: "gpt-6.1-sol"`）。`provider/model` 形式でないモデルは設定エラーになります。
 
@@ -249,7 +243,7 @@ Findings:
     "roles": {
       "worker": { "provider": "opencode", "model": "opencode-go/deepseek-v4.1-flash-fast", "options": { "variant": "max" } },
       "scout": { "provider": "antigravity", "model": "gemini-4-carbon", "options": { "thought_level": "high" } },
-      "designer": { "provider": "claudeAgent", "model": "claude-opus-5-5", "options": { "effort": "xhigh", "fastMode": true } }
+      "reviewer": { "provider": "claudeAgent", "model": "claude-opus-5-5", "options": { "effort": "xhigh", "fastMode": true } }
     }
   }
 }
@@ -266,7 +260,7 @@ node <skill-dir>/scripts/hybrid-subagents.ts doctor --backend t3
 
 ## herdr版（Claude Code / Codex / GitHub Copilot CLI / OpenCode）
 
-[herdr](https://herdr.dev) のペインで動くClaude Code・Codex・GitHub Copilot CLI・OpenCodeのどれをMainにしても、4種類の専門Agentを使い分けられるプラグインです。専門Agentは、役割ごとに指定したCLIを隣のペインで対話モード・フルアクセスで起動します。ベンダーの混在は「役割ごとにどのCLIを使うか」で実現し、各CLIのログイン・サブスクリプションをそのまま使います。設計の詳細は [docs/herdr-plugin-design.md](docs/herdr-plugin-design.md) を参照してください。
+[herdr](https://herdr.dev) のペインで動くClaude Code・Codex・GitHub Copilot CLI・OpenCodeのどれをMainにしても、3種類の専門Agentを使い分けられるプラグインです。専門Agentは、役割ごとに指定したCLIを隣のペインで対話モード・フルアクセスで起動します。ベンダーの混在は「役割ごとにどのCLIを使うか」で実現し、各CLIのログイン・サブスクリプションをそのまま使います。設計の詳細は [docs/herdr-plugin-design.md](docs/herdr-plugin-design.md) を参照してください。
 
 ### 必要なもの
 
@@ -294,10 +288,9 @@ Claude Codeでは `/hybrid-subagents:hybrid-subagents` のように、プラグ�
 
 | 役割 | 担当 | CLI | モデル | 推論強度 |
 | --- | --- | --- | --- | --- |
-| worker | 実装、修正、周辺調査、局所テスト | opencode | `opencode-go/deepseek-v4.1-flash-fast` | `max` |
+| worker | 実装（UIを含む）、修正、周辺調査、自動テスト・検証準備 | opencode | `opencode-go/deepseek-v4.1-flash-fast` | `max` |
 | scout | 対象ファイルが不明な読み取り探索、ログ解析、Web調査 | opencode | `opencode-go/muse-ember-1.1` | `xhigh` |
 | reviewer | 変更によって導入された具体的な不具合の検出 | codex | `gpt-6.3-astra` | `high` |
-| designer | 見た目の判断（デザイン案・モック・見た目の仕様、見た目だけの小さな変更、画面とデザインの見比べ） | claude | `claude-opus-5-5` | `xhigh` |
 
 どの役割にも、どのCLI・モデルでも割り当てられます。Fastの初期値は全役割offです。
 
@@ -361,7 +354,7 @@ node <skill-dir>/scripts/hybrid-subagents.ts config show   役割ごとの実効
 
 | 場所 | 内容 |
 | --- | --- |
-| `agents/` | 名前空間付きの4つのネイティブAgent定義 |
+| `agents/` | 名前空間付きの3つのネイティブAgent定義 |
 | `skills/hybrid-subagents/SKILL.md` | 短い委任方針。Extensionもこの本文を読み、重複した方針を持たない |
 | `extensions/hybrid-subagents.ts` | Mainへの自動適用、コマンド登録と準備状況の診断 |
 | `src/models.ts` | 推奨初期値、モデル表現とFast対応判定 |

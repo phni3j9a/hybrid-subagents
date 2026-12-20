@@ -4,7 +4,7 @@ import path from "node:path";
 import { EFFORTS, FAST_SUPPORTED, isRuntime } from "./runtimes.ts";
 import { HyError, hasControlChars, readJson, writeJsonAtomic } from "./util.ts";
 
-export const ROLE_NAMES = ["worker", "scout", "reviewer", "designer"] as const;
+export const ROLE_NAMES = ["worker", "scout", "reviewer"] as const;
 export type RoleName = typeof ROLE_NAMES[number];
 export type Runtime = "claude" | "codex" | "copilot" | "opencode";
 /** `effort: null` keeps the CLI's own default. */
@@ -28,14 +28,12 @@ export const DEFAULT_ROLES: Record<RoleName, RoleConfig> = {
   worker: { runtime: "opencode", model: "opencode-go/deepseek-v4.1-flash-fast", effort: "max", fast: false, args: [] },
   scout: { runtime: "opencode", model: "opencode-go/muse-ember-1.1", effort: "xhigh", fast: false, args: [] },
   reviewer: { runtime: "codex", model: "gpt-6.3-astra", effort: "high", fast: false, args: [] },
-  designer: { runtime: "claude", model: "claude-opus-5-5", effort: "xhigh", fast: false, args: [] },
 };
 
 export const DEFAULT_T3_ROLES: Record<RoleName, T3RoleConfig> = {
   worker: { provider: "opencode", model: "opencode-go/deepseek-v4.1-flash-fast", options: { variant: "max" } },
   scout: { provider: "opencode", model: "opencode-go/muse-ember-1.1", options: { variant: "xhigh" } },
   reviewer: { provider: "codex", model: "gpt-6.3-astra", options: { reasoningEffort: "high" } },
-  designer: { provider: "claudeAgent", model: "claude-opus-5-5", options: { effort: "xhigh" } },
 };
 
 export const PROJECT_CONFIG = path.join(".agents", "hybrid-subagents.json");

@@ -47,13 +47,12 @@ function run(args: string[], options: { env?: NodeJS.ProcessEnv; input?: string;
   });
 }
 
-test("T3 defaults mirror the four role models and provider-native options", () => {
+test("T3 defaults mirror the three role models and provider-native options", () => {
   const config = loadT3Config(nested, env);
   assert.deepEqual(config.roles, DEFAULT_T3_ROLES);
   assert.deepEqual(config.roles.worker, { provider: "opencode", model: "opencode-go/deepseek-v4.1-flash-fast", options: { variant: "max" } });
   assert.deepEqual(config.roles.scout, { provider: "opencode", model: "opencode-go/muse-ember-1.1", options: { variant: "xhigh" } });
   assert.deepEqual(config.roles.reviewer, { provider: "codex", model: "gpt-6.3-astra", options: { reasoningEffort: "high" } });
-  assert.deepEqual(config.roles.designer, { provider: "claudeAgent", model: "claude-opus-5-5", options: { effort: "xhigh" } });
   assert.equal(config.sources.worker.provider, "default");
   assert.deepEqual(config.errors, []);
 });
@@ -173,7 +172,7 @@ test("T3 and herdr config sections coexist in the same file without clobbering e
 });
 
 test("t3Prepare builds delegate_task target, role mapping, isolation and Markdown brief", () => {
-  t3ConfigSet(nested, env, "designer", {
+  t3ConfigSet(nested, env, "worker", {
     provider: "claude-custom",
     driver: "claudeAgent",
     model: "claude-opus-5-5",
@@ -181,21 +180,21 @@ test("t3Prepare builds delegate_task target, role mapping, isolation and Markdow
     scope: "project",
   });
 
-  const designer = t3Prepare(nested, env, { role: "designer", task: "Design the settings modal.", title: "designer: modal" });
-  assert.equal(designer.backend, "t3");
-  assert.equal(designer.delegateRole, "design");
-  assert.equal(designer.isolation, "shared");
-  assert.equal(designer.title, "designer: modal");
-  assert.deepEqual(designer.target, {
+  const worker = t3Prepare(nested, env, { role: "worker", task: "Build the settings modal.", title: "worker: modal" });
+  assert.equal(worker.backend, "t3");
+  assert.equal(worker.delegateRole, "implementation");
+  assert.equal(worker.isolation, "shared");
+  assert.equal(worker.title, "worker: modal");
+  assert.deepEqual(worker.target, {
     providerInstanceId: "claude-custom",
     driverKind: "claudeAgent",
     model: "claude-opus-5-5",
     options: { effort: "xhigh", fastMode: true },
   });
-  assert.match(designer.task, /You are the Hybrid Subagents Designer/);
-  assert.match(designer.task, /Design the settings modal\./);
-  assert.match(designer.task, /Do not delegate to other agents/);
-  assert.match(designer.task, /Return your final report directly as concise Markdown/);
+  assert.match(worker.task, /You are the Hybrid Subagents Worker/);
+  assert.match(worker.task, /Build the settings modal\./);
+  assert.match(worker.task, /Do not delegate to other agents/);
+  assert.match(worker.task, /Return your final report directly as concise Markdown/);
 
   // Explicit empty options remain `{}` so delegate_task clears inherited parent options.
   t3ConfigSet(nested, env, "scout", { provider: "antigravity", model: "gemini-4-carbon", options: "{}", scope: "project" });
@@ -208,9 +207,6 @@ test("t3Prepare builds delegate_task target, role mapping, isolation and Markdow
   assert.equal(reviewer.delegateRole, "review");
   assert.match(reviewer.task, /Verdict: correct \| incorrect/);
   assert.match(reviewer.task, /Findings:/);
-
-  const worker = t3Prepare(nested, env, { role: "worker", task: "Fix parser bug." });
-  assert.equal(worker.delegateRole, "implementation");
 
   assert.throws(() => t3Prepare(nested, env, { role: "worker", task: "  " }), (e: HyError) => e.code === "task_missing");
   assert.throws(() => t3Prepare(nested, env, { role: "worker", task: "x", isolation: "branch" }), (e: HyError) => e.code === "usage");
