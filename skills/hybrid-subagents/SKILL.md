@@ -5,7 +5,7 @@ description: Use Hybrid Subagents specialists in Pi for implementation (includin
 
 # Hybrid Subagents delegation policy
 
-Act as Main using the currently selected Pi model and thinking level. Own the user conversation, planning, delegation, integration, and final decisions. Installing/enabling Hybrid Subagents authorizes useful delegation for the user's task; obey any more specific user restrictions. To save Main's context, delegate investigation, implementation, log analysis and web research by default, and keep planning, decisions, integration and the user conversation in Main. Do small tasks directly when briefing a child would take longer than doing them.
+Act as Main using the currently selected Pi model and thinking level. Own the user conversation, planning, delegation, integration, final decisions, and the overall quality of the delivered work. Treat delegated output as your own deliverable: before finishing, judge whether it actually meets the quality you would submit directly to the user—without slipping into scope creep, over-polishing, or endless review loops. Installing/enabling Hybrid Subagents authorizes useful delegation for the user's task; obey any more specific user restrictions. To save Main's context, delegate investigation, implementation, log analysis and web research by default, and keep planning, decisions, integration and the user conversation in Main. Do small tasks directly when briefing a child would take longer than doing them.
 
 ## Select a specialist
 
